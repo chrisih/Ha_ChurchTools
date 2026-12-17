@@ -9,6 +9,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import CONF_SERVICE_LIST_PERIOD, DEFAULT_SERVICE_LIST_PERIOD
 from .coordinator import ChurchToolsCoordinator
+from .models import assignment_description
 
 LISTS = {
     "confirmed_list": ("confirmed", "mdi:calendar-check"),
@@ -18,7 +19,7 @@ LISTS = {
 PERIOD_DAYS = {"days_7": 7, "days_30": 30, "days_90": 90}
 
 
-def assignment_items(rows, now, period, *, next_only=False):
+def assignment_items(rows, now, period, *, next_only=False, agendas=None, local_tz=None):
     """Build items from normalized, already personal records, without API calls."""
     days = PERIOD_DAYS.get(period)
     cutoff = now + timedelta(days=days) if days is not None and not next_only else None
@@ -36,6 +37,7 @@ def assignment_items(rows, now, period, *, next_only=False):
             uid=str(row["request_id"]),
             summary=" — ".join(filter(None, (row["service"], row["event"]))),
             due=start,
+            description=assignment_description(row, agendas or {}, local_tz) or None,
             # The duty is still upcoming even when confirmed in ChurchTools.
             # It must not be hidden in HA's completed section or be editable.
             status=TodoItemStatus.NEEDS_ACTION,
@@ -74,5 +76,7 @@ class ChurchToolsAssignmentList(CoordinatorEntity[ChurchToolsCoordinator], TodoL
         if rows is None:
             return None
         return assignment_items(
-            rows, dt_util.utcnow(), self.period, next_only=self.kind == "next_assignment_list"
+            rows, dt_util.utcnow(), self.period, next_only=self.kind == "next_assignment_list",
+            agendas=self.coordinator.data.get("assignment_agendas", {}),
+            local_tz=dt_util.DEFAULT_TIME_ZONE,
         )
