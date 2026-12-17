@@ -1,13 +1,13 @@
 {
   "domain": "churchtools",
   "name": "ChurchTools",
-  "version": "0.2.0",
-  "documentation": "https://github.com/chrisih/Ha_ChurchTools",
-  "issue_tracker": "https://github.com/chrisih/Ha_ChurchTools/issues",
   "codeowners": [
     "@chrisih"
   ],
   "config_flow": true,
+  "documentation": "https://github.com/chrisih/Ha_ChurchTools",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/chrisih/Ha_ChurchTools/issues",
   "requirements": [],
-  "iot_class": "cloud_polling"
+  "version": "0.2.0"
 }
