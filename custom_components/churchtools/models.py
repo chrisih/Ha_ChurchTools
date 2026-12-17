@@ -37,27 +37,40 @@ def text_value(*values: Any) -> str:
 
 
 def service_requests(rows: list[dict], person_id: int, now: datetime,
-                     local_tz: tzinfo) -> tuple[list[dict], list[dict]]:
-    """Partition future valid requests addressed to the authenticated person."""
+                     local_tz: tzinfo, counts: dict | None = None) -> tuple[list[dict], list[dict]]:
+    """Partition future requests and count only fixed, non-personal rejection reasons."""
     confirmed, pending = [], []
     seen = set()
+    stats = dict.fromkeys((
+        "received", "confirmed", "pending", "invalid", "other_person",
+        "past", "duplicate", "malformed"
+    ), 0)
+    stats["received"] = len(rows)
     for row in rows:
         event = object_value(row.get("event"))
         request_id = positive_id(row.get("id"))
         row_person_id = positive_id(row.get("personId"))
         if row_person_id is None:
             row_person_id = positive_id(object_value(row.get("person")).get("domainIdentifier"))
+        # Explicit mismatches must never leak other people's assignments.
+        if row_person_id is not None and row_person_id != person_id:
+            stats["other_person"] += 1
+            continue
+        if (row.get("isValid") is False or row.get("isDeclined") is True
+                or event.get("isCanceled") is True):
+            stats["invalid"] += 1
+            continue
         start = timestamp(event.get("startDate"), local_tz)
-        if (
-            request_id is None or request_id in seen or row_person_id != person_id
-            or row.get("isValid") is False
-            or row.get("isDeclined") is True
-            or event.get("isCanceled") is True
-            or start is None or start < now
-        ):
+        if start is not None and start < now:
+            stats["past"] += 1
+            continue
+        if request_id in seen:
+            stats["duplicate"] += 1
             continue
         accepted = row.get("isAccepted", row.get("agreed"))
-        if accepted is not True and accepted is not False:
+        if (row_person_id is None or request_id is None or start is None
+                or not isinstance(accepted, bool)):
+            stats["malformed"] += 1
             continue
         service_id = positive_id(row.get("serviceId"))
         item = {
@@ -72,9 +85,12 @@ def service_requests(rows: list[dict], person_id: int, now: datetime,
             "status": "accepted" if accepted is True else "pending",
         }
         seen.add(request_id)
-        (confirmed if accepted is True else pending).append(item)
+        (confirmed if accepted else pending).append(item)
+        stats["confirmed" if accepted else "pending"] += 1
     for group in (confirmed, pending):
         group.sort(key=lambda i: (i["start"], i["request_id"]))
+    if counts is not None:
+        counts.update(stats)
     return confirmed, pending
 
 

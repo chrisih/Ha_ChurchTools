@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import voluptuous as vol
 from homeassistant import config_entries
+from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 
@@ -11,7 +12,10 @@ from .api import (
     ChurchToolsAuthenticationError, ChurchToolsClient, ChurchToolsError,
     ChurchToolsPermissionError, normalize_url,
 )
-from .const import CONF_SERVICE_KEYWORD, CONF_TOKEN, CONF_URL, DEFAULT_SERVICE_KEYWORD, DOMAIN
+from .const import (
+    CONF_SERVICE_KEYWORD, CONF_TOKEN, CONF_URL, DEFAULT_SERVICE_KEYWORD, DOMAIN,
+    CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL, MIN_UPDATE_INTERVAL, MAX_UPDATE_INTERVAL,
+)
 
 TOKEN_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 SCHEMA = vol.Schema({
@@ -25,6 +29,12 @@ class ChurchToolsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Configure ChurchTools and verify the login-token owner."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        return ChurchToolsOptionsFlow()
+
 
     async def _validate(self, url, token):
         if not token.strip():
@@ -74,4 +84,25 @@ class ChurchToolsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="reauth_confirm",
             data_schema=vol.Schema({vol.Required(CONF_TOKEN): TOKEN_SELECTOR}),
             errors=errors,
+        )
+
+
+class ChurchToolsOptionsFlow(config_entries.OptionsFlowWithReload):
+    """Adjust the polling interval without changing credentials."""
+
+    async def async_step_init(self, user_input=None):
+        if user_input is not None:
+            return self.async_create_entry(title="", data=user_input)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema({
+                vol.Required(
+                    CONF_UPDATE_INTERVAL,
+                    default=self.config_entry.options.get(
+                        CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL
+                    ),
+                ): vol.All(vol.Coerce(int), vol.Range(
+                    min=MIN_UPDATE_INTERVAL, max=MAX_UPDATE_INTERVAL
+                )),
+            }),
         )

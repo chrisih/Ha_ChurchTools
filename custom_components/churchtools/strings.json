@@ -44,6 +44,28 @@
       },
       "next_assignment": {
         "name": "ChurchTools My next assignment"
+      },
+      "last_success": {
+        "name": "ChurchTools Last successful sync"
+      },
+      "last_services_success": {
+        "name": "ChurchTools Last successful service sync"
+      }
+    },
+    "button": {
+      "refresh": {
+        "name": "Synchronize ChurchTools"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Synchronization",
+        "description": "Polling interval between 5 and 60 minutes.",
+        "data": {
+          "update_interval": "Polling interval (minutes)"
+        }
       }
     }
   }

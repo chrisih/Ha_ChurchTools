@@ -9,7 +9,7 @@ from .api import ChurchToolsClient
 from .const import CONF_TOKEN, CONF_URL, DOMAIN
 from .coordinator import ChurchToolsCoordinator
 
-PLATFORMS = ["sensor", "calendar"]
+PLATFORMS = ["sensor", "calendar", "button"]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

@@ -1,5 +1,4 @@
 """Poll the current ChurchTools user's services, calendars and agenda."""
-
 from __future__ import annotations
 
 import asyncio
@@ -12,30 +11,86 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import ChurchToolsAuthenticationError, ChurchToolsClient, ChurchToolsError, ChurchToolsNotFound
-from .const import CONF_SERVICE_KEYWORD, DEFAULT_SERVICE_KEYWORD, DOMAIN, UPDATE_INTERVAL
+from .api import (
+    ChurchToolsAuthenticationError, ChurchToolsClient, ChurchToolsError,
+    ChurchToolsNotFound, ChurchToolsPermissionError, ChurchToolsResponseError,
+    ChurchToolsConnectionError,
+)
+from .const import (
+    CONF_SERVICE_KEYWORD, DEFAULT_SERVICE_KEYWORD, DOMAIN,
+    CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL, MIN_UPDATE_INTERVAL, MAX_UPDATE_INTERVAL,
+)
 from .models import agenda_items, appointments, next_event, service_requests
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def error_code(err):
+    """Fixed labels only; exception details may contain sensitive URLs."""
+    if isinstance(err, ChurchToolsAuthenticationError):
+        return "authentication_failed"
+    if isinstance(err, ChurchToolsPermissionError):
+        return "permission_denied"
+    if isinstance(err, ChurchToolsNotFound):
+        return "not_found"
+    if isinstance(err, ChurchToolsResponseError):
+        return "invalid_response"
+    if isinstance(err, ChurchToolsConnectionError):
+        return "connection_error"
+    return "api_error"
 
 
 class ChurchToolsCoordinator(DataUpdateCoordinator[dict]):
     """Fetch sections independently; failures are not mistaken for zero results."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, client: ChurchToolsClient):
-        super().__init__(hass, _LOGGER, config_entry=entry, name=DOMAIN, update_interval=UPDATE_INTERVAL)
+        interval = entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL)
+        if not isinstance(interval, int) or not MIN_UPDATE_INTERVAL <= interval <= MAX_UPDATE_INTERVAL:
+            interval = DEFAULT_UPDATE_INTERVAL
+        super().__init__(hass, _LOGGER, config_entry=entry, name=DOMAIN,
+                         update_interval=timedelta(minutes=interval))
         self.entry = entry
         self.client = client
+        self.interval_minutes = interval
+        self.last_attempt = None
+        self.last_success = None
+        self.last_services_success = None
+        self.sections = {}
+        self.service_counts = {}
+
+    def diagnostic_snapshot(self):
+        return {
+            "interval_minutes": self.interval_minutes,
+            "last_attempt": self.last_attempt.isoformat() if self.last_attempt else None,
+            "last_success": self.last_success.isoformat() if self.last_success else None,
+            "last_services_success": (
+                self.last_services_success.isoformat() if self.last_services_success else None
+            ),
+            "sections": dict(self.sections),
+            "service_counts": dict(self.service_counts),
+        }
+
+    def _status(self, name, status):
+        self.sections[name] = status
+        if status not in ("ok", "not_applicable", "no_agenda"):
+            _LOGGER.debug("ChurchTools %s: %s", name, status)
 
     async def _section(self, name, request):
         try:
-            return await request
+            result = await request
+        except ChurchToolsAuthenticationError as err:
+            self._status(name, error_code(err))
+            raise ConfigEntryAuthFailed("ChurchTools authentication failed") from None
         except ChurchToolsError as err:
-            _LOGGER.debug("ChurchTools %s unavailable: %s", name, err)
+            self._status(name, error_code(err))
             return None
+        self._status(name, "ok")
+        return result
 
     async def _async_update_data(self) -> dict:
-        now = dt_util.utcnow()
+        now = self.last_attempt = dt_util.utcnow()
+        self.sections = dict.fromkeys(("identity", "calendar", "events", "services", "agenda"), "not_attempted")
+        self.service_counts = {}
         today = dt_util.as_local(now).date()
         tz = dt_util.DEFAULT_TIME_ZONE
         first = today - timedelta(days=30)
@@ -43,18 +98,26 @@ class ChurchToolsCoordinator(DataUpdateCoordinator[dict]):
         try:
             person_id = await self.client.verify()
         except ChurchToolsAuthenticationError as err:
-            raise ConfigEntryAuthFailed from err
+            self._status("identity", error_code(err))
+            raise ConfigEntryAuthFailed("ChurchTools authentication failed") from None
         except ChurchToolsError as err:
-            raise UpdateFailed(str(err)) from err
-        calendar_rows, event_rows, requests = await asyncio.gather(
+            self._status("identity", error_code(err))
+            raise UpdateFailed("ChurchTools identity unavailable") from None
+        self._status("identity", "ok")
+        results = await asyncio.gather(
             self._section("calendar", self.client.get_appointments(first.isoformat(), last.isoformat())),
             self._section("events", self.client.get_list("/events", {
                 "from": today.isoformat(), "to": last.isoformat(),
             })),
-            self._section("service requests", self.client.get_list(
+            self._section("services", self.client.get_list(
                 f"/persons/{person_id}/servicerequests", {"only_future": "true"},
             )),
+            return_exceptions=True,
         )
+        for result in results:
+            if isinstance(result, BaseException):
+                raise result
+        calendar_rows, event_rows, requests = results
         if calendar_rows is None and event_rows is None and requests is None:
             raise UpdateFailed("ChurchTools data endpoints unavailable")
         keyword = self.entry.data.get(CONF_SERVICE_KEYWORD, DEFAULT_SERVICE_KEYWORD).strip()
@@ -63,15 +126,35 @@ class ChurchToolsCoordinator(DataUpdateCoordinator[dict]):
         if service:
             try:
                 raw = await self.client.get(f"/events/{service['event_id']}/agenda")
-                if isinstance(raw, dict):
-                    agenda = agenda_items(raw, service["event_id"], tz)
+                if not isinstance(raw, dict):
+                    raise ValueError("Invalid agenda shape")
+                agenda = agenda_items(raw, service["event_id"], tz)
+                self._status("agenda", "ok")
             except ChurchToolsNotFound:
-                _LOGGER.debug("No agenda for the next event")
-            except (ChurchToolsError, ValueError) as err:
-                _LOGGER.debug("ChurchTools agenda unavailable: %s", err)
-        confirmed, pending = service_requests(requests, person_id, now, tz) if requests is not None else (None, None)
+                self._status("agenda", "no_agenda")
+            except ChurchToolsAuthenticationError:
+                self._status("agenda", "authentication_failed")
+                raise ConfigEntryAuthFailed("ChurchTools authentication failed") from None
+            except ChurchToolsError as err:
+                self._status("agenda", error_code(err))
+            except ValueError:
+                self._status("agenda", "invalid_response")
+        elif event_rows is not None:
+            self._status("agenda", "not_applicable")
+        confirmed, pending = None, None
+        if requests is not None:
+            confirmed, pending = service_requests(requests, person_id, now, tz, self.service_counts)
+            if self.service_counts["malformed"] or self.service_counts["other_person"]:
+                self._status("services", "unexpected_rows")
+                confirmed, pending = None, None
+            else:
+                self.last_services_success = dt_util.utcnow()
+            _LOGGER.debug("ChurchTools service counts: %s", self.service_counts)
+        calendar_data = appointments(calendar_rows, tz) if calendar_rows is not None else None
+        if all(status in ("ok", "not_applicable", "no_agenda") for status in self.sections.values()):
+            self.last_success = dt_util.utcnow()
         return {
-            "appointments": appointments(calendar_rows, tz) if calendar_rows is not None else None,
+            "appointments": calendar_data,
             "calendar_from": first,
             "calendar_to": last,
             "events_available": event_rows is not None,

@@ -14,6 +14,14 @@ class ChurchToolsError(Exception):
     """API request failure."""
 
 
+class ChurchToolsResponseError(ChurchToolsError):
+    """API returned an unexpected response structure."""
+
+
+class ChurchToolsConnectionError(ChurchToolsError):
+    """Transport failure or timeout."""
+
+
 class ChurchToolsAuthenticationError(ChurchToolsError):
     """Invalid or revoked login token."""
 
@@ -69,12 +77,12 @@ class ChurchToolsClient:
                 try:
                     body = await response.json(content_type=None)
                 except (ValueError, ClientError) as err:
-                    raise ChurchToolsError("Invalid JSON response") from err
+                    raise ChurchToolsResponseError("Invalid JSON response") from err
                 if not isinstance(body, dict) or "data" not in body:
-                    raise ChurchToolsError("Unexpected ChurchTools response")
+                    raise ChurchToolsResponseError("Unexpected ChurchTools response")
                 return body
         except (ClientError, TimeoutError) as err:
-            raise ChurchToolsError("Cannot reach ChurchTools") from err
+            raise ChurchToolsConnectionError("Cannot reach ChurchTools") from err
 
     async def get(self, path: str, params=None) -> Any:
         return (await self._get(path, params))["data"]
@@ -88,7 +96,7 @@ class ChurchToolsClient:
             body = await self._get(path, query)
             data = body["data"]
             if not isinstance(data, list) or not all(isinstance(row, dict) for row in data):
-                raise ChurchToolsError("Unexpected ChurchTools list response")
+                raise ChurchToolsResponseError("Unexpected ChurchTools list response")
             result.extend(data)
             meta = object_value(body.get("meta"))
             pagination = object_value(meta.get("pagination"))
@@ -96,8 +104,8 @@ class ChurchToolsClient:
             if not data or not isinstance(last, int) or page >= last:
                 return result
             if pagination.get("current", page) != page:
-                raise ChurchToolsError("Unexpected ChurchTools pagination")
-        raise ChurchToolsError("ChurchTools pagination limit exceeded")
+                raise ChurchToolsResponseError("Unexpected ChurchTools pagination")
+        raise ChurchToolsResponseError("ChurchTools pagination limit exceeded")
 
     async def verify(self) -> int:
         """Resolve the actual token owner, not a user-entered person ID."""

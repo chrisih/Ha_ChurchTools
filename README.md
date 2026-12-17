@@ -8,11 +8,11 @@
 
 ChurchTools-Kalender, persönliche Dienstplanung und Gottesdienst-Ablauf in Home Assistant. Die Integration liest Daten aus deiner ChurchTools-Instanz und nimmt **keine Änderungen** an Diensten oder Terminen vor.
 
-**Version 0.2.0 – experimentelle Testversion.** Die API-Datenmodelle wurden anhand dokumentierter REST-Antworten geprüft. Automatisierte Tests verwenden künstliche Beispieldaten. Ein echter Verbindungstest mit einer ChurchTools-Instanz und eine vollständige Home-Assistant-Laufzeitprüfung stehen noch aus.
+**Version 0.2.1 – Beta.** Die API-Datenmodelle wurden anhand dokumentierter REST-Antworten geprüft. Automatisierte Tests verwenden künstliche Beispieldaten. Die erste Beta wurde erfolgreich installiert; ein vollständiger Live-Test der Dienstdaten und der neuen Synchronisierungsfunktionen steht noch aus.
 
 ## Installation über HACS / Marketplace
 
-Solange die Integration nur im Entwicklungsbranch oder Pull Request liegt, ist sie begrenzt manuell testbar. Sobald sie im Standardbranch liegt:
+Ab Home Assistant 2026.11: **Einstellungen → Marketplace → Aus Link hinzufügen**. Für ältere Versionen mit HACS:
 
 1. Öffne HACS in Home Assistant.
 2. Wähle im Dreipunkt-Menü **Benutzerdefinierte Repositories**.
@@ -22,7 +22,7 @@ Solange die Integration nur im Entwicklungsbranch oder Pull Request liegt, ist s
 
 Die Integration ist nicht automatisch im öffentlichen HACS-Katalog gelistet. Für die spätere Aufnahme sind weitere Prüfungen und ein GitHub-Release notwendig.
 
-Alternativ kannst du zum Testen den Ordner `custom_components/churchtools` aus dem Entwicklungsbranch in das gleichnamige Verzeichnis deiner Home-Assistant-Konfiguration kopieren und Home Assistant neu starten.
+Alternativ kannst du zum Testen den Ordner `custom_components/churchtools` aus dem veröffentlichten Release in das gleichnamige Verzeichnis deiner Home-Assistant-Konfiguration kopieren und Home Assistant neu starten.
 
 ### ChurchTools verbinden
 
@@ -43,13 +43,31 @@ Den Token ausschließlich direkt in Home Assistant eingeben. Nicht in GitHub Iss
 | ChurchTools Offene Dienstanfragen | Anzahl unbeantworteter zukünftiger Anfragen an dich | `items`: Dienst, Event, Start, IDs, Status |
 | ChurchTools Mein nächster Dienst | Startzeit des nächsten bestätigten Dienstes | `next_assignment`: Dienst, Event, Start, IDs, Status |
 
+| ChurchTools synchronisieren | Button | Manueller Abruf aller Bereiche |
+| ChurchTools Letzte erfolgreiche Synchronisierung | Zeitstempel | Letzter vollständiger erfolgreicher Abruf |
+| ChurchTools Letzte Dienst-Synchronisierung | Zeitstempel | Letzter erfolgreicher Abruf persönlicher Dienste |
+
 Die konkreten Entity-IDs vergibt Home Assistant. Du findest sie unter **Einstellungen → Geräte & Dienste → ChurchTools → Entitäten**.
 
 Die zwei Dienstlisten beziehen sich nur auf den angemeldeten Benutzer: bestätigt (`isAccepted=true`) oder offen (`isAccepted=false`), mit gültigen Anfragen und künftigem Start. Abgelehnte/ungültige Einträge zählen nicht dazu. Offene Anfragen sind **nicht** unbesetzte Dienste beliebiger Personen.
 
-Die Aktualisierung erfolgt alle 15 Minuten. Der Kalender hält 30 vergangene und 90 kommende Tage im Cache; andere Zeiträume können direkt abgefragt werden. Die Auswahl des nächsten Gottesdienstes berücksichtigt die kommenden 90 Tage. Zeitstempel sind ISO-8601/UTC und werden von Home Assistant in der konfigurierten Zeitzone dargestellt.
+Die Aktualisierung erfolgt standardmäßig alle 15 Minuten (unter **Einstellungen → Geräte & Dienste → ChurchTools → Konfigurieren** zwischen 5 und 60 Minuten einstellbar). Der Kalender hält 30 vergangene und 90 kommende Tage im Cache; andere Zeiträume können direkt abgefragt werden. Die Auswahl des nächsten Gottesdienstes berücksichtigt die kommenden 90 Tage. Zeitstempel sind ISO-8601/UTC und werden von Home Assistant in der konfigurierten Zeitzone dargestellt.
 
 Wenn ein Endpunkt keine Berechtigung besitzt oder ausfällt, wird die zugehörige Entität nicht verfügbar, statt einen irreführenden Wert von 0 anzuzeigen. Ein erfolgreicher Abruf einer leeren Liste ergibt 0. ChurchTools liefert nur Daten, auf die dein Benutzer Zugriff hat.
+
+### Synchronisierung und Fehlerdiagnose
+
+Über den Button **ChurchTools synchronisieren** wird ein Leseabruf des gemeinsamen Koordinators angestoßen (auch nach einem Fehlversuch). Der Zeitstempel der letzten vollständigen Synchronisierung ändert sich nur bei erfolgreichem Abruf aller relevanten Bereiche; ein fehlender Ablauf (404 bzw. kein nächster Event) ist kein Fehler. Der separate Dienst-Zeitstempel zeigt, wann Dienste erfolgreich gelesen und verarbeitet wurden, auch wenn ein anderer Bereich fehlschlägt. Zeitstempel gelten seit dem letzten Laden der Integration und beginnen nach einem Neustart bzw. Neuladen neu.
+
+Unter **Einstellungen → Geräte & Dienste → ChurchTools → Dreipunkt-Menü → Diagnose herunterladen** kannst du eine Datei mit Abrufzeiten, festen Statuscodes und aggregierten Anzahlen exportieren. Auch die Zeitstempelsensoren zeigen diese Daten als Attribute.
+
+- `services: ok` und `received: 0`: Die API lieferte eine leere Liste (abhängig von Benutzerrechten).
+- `services: permission_denied`: fehlende Berechtigung.
+- `services: unexpected_rows`: unerwartete Daten oder abweichende Personen-ID; Dienstsensoren werden nicht verfügbar statt 0 anzuzeigen.
+- `malformed`, `other_person`, `past`, `invalid`, `duplicate`: aggregierte Gründe für übersprungene Datensätze.
+- `confirmed` und `pending`: Anzahl normalisierter Dienste und persönlicher Anfragen.
+
+Diagnosen enthalten keine Token, Serveradressen, Personen-IDs, Namen, Terminbeschreibungen oder Rohdaten. Die Daten werden nur lokal erzeugt. Bitte vor dem Teilen dennoch prüfen. Ausgehende Anfragen an andere Personen zählen bewusst nicht als eigene offene Anfragen.
 
 ### Beispiel-Dashboard
 

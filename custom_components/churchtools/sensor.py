@@ -6,6 +6,7 @@ from datetime import datetime
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -24,7 +25,8 @@ SENSORS = {
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities) -> None:
     async_add_entities([
         ChurchToolsSensor(entry.runtime_data, entry, kind) for kind in SENSORS
-    ])
+    ] + [ChurchToolsSyncSensor(entry.runtime_data, entry, kind)
+         for kind in ("last_success", "last_services_success")])
 
 
 class ChurchToolsSensor(CoordinatorEntity[ChurchToolsCoordinator], SensorEntity):
@@ -75,3 +77,32 @@ class ChurchToolsSensor(CoordinatorEntity[ChurchToolsCoordinator], SensorEntity)
         if self.kind == "agenda":
             return {"event": data["next_service"], "items": data["agenda"] or []}
         return {"items": data[self.kind] or []}
+
+
+class ChurchToolsSyncSensor(CoordinatorEntity[ChurchToolsCoordinator], SensorEntity):
+    """Timestamp of the last successful fetch, independent of changed values."""
+
+    _attr_has_entity_name = True
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:clock-check-outline"
+    _unrecorded_attributes = frozenset({"sections", "service_counts"})
+
+    def __init__(self, coordinator, entry, kind):
+        super().__init__(coordinator)
+        self.kind = kind
+        self._attr_unique_id = f"{entry.entry_id}_{kind}"
+        self._attr_translation_key = kind
+
+    @property
+    def available(self):
+        # Keep the last known successful timestamp visible even after failure.
+        return True
+
+    @property
+    def native_value(self):
+        return getattr(self.coordinator, self.kind)
+
+    @property
+    def extra_state_attributes(self):
+        return self.coordinator.diagnostic_snapshot()
