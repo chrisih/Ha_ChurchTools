@@ -56,16 +56,38 @@
       "refresh": {
         "name": "ChurchTools synchronisieren"
       }
+    },
+    "todo": {
+      "confirmed_list": {
+        "name": "ChurchTools Meine Dienste"
+      },
+      "pending_list": {
+        "name": "ChurchTools Offene Dienstanfragen"
+      },
+      "next_assignment_list": {
+        "name": "ChurchTools Mein nächster Dienst"
+      }
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Synchronisierung",
-        "description": "Abrufintervall zwischen 5 und 60 Minuten.",
+        "title": "Synchronisierung und Dienstlisten",
+        "description": "Abrufintervall und Zeitraum der Dienstlisten. Der nächste Dienst wird unabhängig vom Zeitraum angezeigt.",
         "data": {
-          "update_interval": "Abrufintervall (Minuten)"
+          "update_interval": "Abrufintervall (Minuten)",
+          "service_list_period": "Zeitraum der Dienstlisten"
         }
+      }
+    }
+  },
+  "selector": {
+    "service_list_period": {
+      "options": {
+        "days_7": "Nächste 7 Tage",
+        "days_30": "Nächste 30 Tage",
+        "days_90": "Nächste 90 Tage",
+        "all": "Alle zukünftigen Dienste"
       }
     }
   }

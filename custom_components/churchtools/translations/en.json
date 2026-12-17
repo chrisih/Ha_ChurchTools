@@ -56,16 +56,38 @@
       "refresh": {
         "name": "Synchronize ChurchTools"
       }
+    },
+    "todo": {
+      "confirmed_list": {
+        "name": "ChurchTools My assignments"
+      },
+      "pending_list": {
+        "name": "ChurchTools Pending service requests"
+      },
+      "next_assignment_list": {
+        "name": "ChurchTools My next assignment"
+      }
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Synchronization",
-        "description": "Polling interval between 5 and 60 minutes.",
+        "title": "Synchronization and service lists",
+        "description": "Polling interval and service list period. The next assignment is shown regardless of the period.",
         "data": {
-          "update_interval": "Polling interval (minutes)"
+          "update_interval": "Polling interval (minutes)",
+          "service_list_period": "Service list period"
         }
+      }
+    }
+  },
+  "selector": {
+    "service_list_period": {
+      "options": {
+        "days_7": "Next 7 days",
+        "days_30": "Next 30 days",
+        "days_90": "Next 90 days",
+        "all": "All future assignments"
       }
     }
   }

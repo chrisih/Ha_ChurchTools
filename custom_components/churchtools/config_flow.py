@@ -6,7 +6,9 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
+from homeassistant.helpers.selector import (
+    SelectSelector, SelectSelectorConfig, TextSelector, TextSelectorConfig, TextSelectorType,
+)
 
 from .api import (
     ChurchToolsAuthenticationError, ChurchToolsClient, ChurchToolsError,
@@ -15,6 +17,7 @@ from .api import (
 from .const import (
     CONF_SERVICE_KEYWORD, CONF_TOKEN, CONF_URL, DEFAULT_SERVICE_KEYWORD, DOMAIN,
     CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL, MIN_UPDATE_INTERVAL, MAX_UPDATE_INTERVAL,
+    CONF_SERVICE_LIST_PERIOD, DEFAULT_SERVICE_LIST_PERIOD, SERVICE_LIST_PERIODS,
 )
 
 TOKEN_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
@@ -88,11 +91,11 @@ class ChurchToolsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class ChurchToolsOptionsFlow(config_entries.OptionsFlowWithReload):
-    """Adjust the polling interval without changing credentials."""
+    """Adjust polling and list period without changing credentials."""
 
     async def async_step_init(self, user_input=None):
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            return self.async_create_entry(title="", data={**self.config_entry.options, **user_input})
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema({
@@ -103,6 +106,15 @@ class ChurchToolsOptionsFlow(config_entries.OptionsFlowWithReload):
                     ),
                 ): vol.All(vol.Coerce(int), vol.Range(
                     min=MIN_UPDATE_INTERVAL, max=MAX_UPDATE_INTERVAL
+                )),
+                vol.Required(
+                    CONF_SERVICE_LIST_PERIOD,
+                    default=self.config_entry.options.get(
+                        CONF_SERVICE_LIST_PERIOD, DEFAULT_SERVICE_LIST_PERIOD
+                    ),
+                ): SelectSelector(SelectSelectorConfig(
+                    options=list(SERVICE_LIST_PERIODS),
+                    translation_key=CONF_SERVICE_LIST_PERIOD,
                 )),
             }),
         )
