@@ -8,7 +8,7 @@
 
 ChurchTools-Kalender, persönliche Dienstplanung und Gottesdienst-Ablauf in Home Assistant. Dienstanfragen können über die Aufgabenliste in ChurchTools zugesagt werden; Termine werden nicht verändert.
 
-**Version 0.2.6 – Beta.** Automatisierte Tests verwenden künstliche Beispieldaten. Die gemeinsame Kalenderansicht, die Dashboard-Karte und die Zusage aus Home Assistant müssen noch live geprüft werden.
+**Version 0.2.7 – Beta.** Automatisierte Tests verwenden künstliche Beispieldaten. Die gemeinsame Kalenderansicht, die Dashboard-Karte und die Zusage aus Home Assistant müssen noch live geprüft werden.
 
 ## Installation über HACS / Marketplace
 
@@ -80,11 +80,9 @@ Die frühere Liste bestätigter Dienste wird weiterverwendet; die separaten Aufg
 
 #### Dashboard-Karte mit vollständigem Ablauf
 
-Die optionale Karte zeigt den vollständigen Ablauf beim Aufklappen eines Eintrags. Die native Aufgaben-Seitenleiste bleibt unverändert. Nach Installation oder Update der Integration:
+Die optionale Karte zeigt den vollständigen Ablauf beim Aufklappen eines Eintrags. Die native Aufgaben-Seitenleiste bleibt unverändert. Die Integration lädt die JavaScript-Modul-Ressource nach Installation oder Update automatisch; sie muss nicht unter **Einstellungen → Dashboards → Ressourcen** eingetragen werden. Nach einem Neustart und Neuladen des Browsers genügt es, die Karte in einem Lovelace-Dashboard anzulegen.
 
-1. Home Assistant neu starten.
-2. Unter **Einstellungen → Dashboards → Ressourcen** eine JavaScript-Modul-Ressource mit der URL `/churchtools/churchtools-todo-card.js` hinzufügen. Je nach HA-Konfiguration muss dafür der erweiterte Modus aktiviert sein.
-3. Im Dashboard eine manuelle Karte hinzufügen und die tatsächliche Aufgabenlisten-Entity-ID eintragen:
+Im Dashboard eine manuelle Karte hinzufügen und die tatsächliche Aufgabenlisten-Entity-ID eintragen:
 
 ```yaml
 type: custom:churchtools-todo-card
@@ -92,7 +90,9 @@ entity: todo.churchtools_meine_dienste
 title: Meine ChurchTools-Dienste
 ```
 
-Die Entity-ID steht unter **Einstellungen → Geräte & Dienste → ChurchTools → Entitäten**. Offene Anfragen können nach einer Bestätigung per Häkchen zugesagt werden; bestätigte Dienste haben ein deaktiviertes Häkchen. Die Karte zeigt den Ablauf nur an und ändert ihn nicht. Falls die Karte nach dem Update nicht erscheint, den Browser neu laden.
+Die Entity-ID steht unter **Einstellungen → Geräte & Dienste → ChurchTools → Entitäten**. Offene Anfragen können nach einer Bestätigung per Häkchen zugesagt werden; bestätigte Dienste haben ein deaktiviertes Häkchen. Die Karte zeigt den Ablauf nur an und ändert ihn nicht.
+
+Die Integration legt bewusst kein eigenes Lovelace-Speicherdashboard an. Dashboard-Struktur, Sichtbarkeit und Benutzerberechtigungen bleiben unter der Kontrolle von Home Assistant beziehungsweise des Administrators. So bleibt die bestehende Dashboard-Konfiguration auch bei Updates und beim Entfernen der Integration unangetastet. Falls die Karte nach einem Integrationsupdate nicht erscheint, den Browser neu laden.
 
 ### Gemeinsamer Kalender und Ablaufpläne
 
