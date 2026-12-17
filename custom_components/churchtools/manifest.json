@@ -1,1 +1,13 @@
-{"domain":"churchtools","name":"ChurchTools","version":"0.1.0","documentation":"https://github.com/chrisih/Ha_ChurchTools","issue_tracker":"https://github.com/chrisih/Ha_ChurchTools/issues","codeowners":["@chrisih"],"config_flow":true,"requirements":[],"iot_class":"cloud_polling"}
+{
+  "domain": "churchtools",
+  "name": "ChurchTools",
+  "version": "0.2.0",
+  "documentation": "https://github.com/chrisih/Ha_ChurchTools",
+  "issue_tracker": "https://github.com/chrisih/Ha_ChurchTools/issues",
+  "codeowners": [
+    "@chrisih"
+  ],
+  "config_flow": true,
+  "requirements": [],
+  "iot_class": "cloud_polling"
+}

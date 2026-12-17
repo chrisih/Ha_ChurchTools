@@ -1,1 +1,50 @@
-{"config":{"step":{"user":{"title":"ChurchTools verbinden","description":"Der Login-Token wird nur in Home Assistant gespeichert.","data":{"url":"ChurchTools-URL","token":"ChurchTools-Login-Token","service_keyword":"Suchbegriff für Gottesdienste"}}},"error":{"invalid_url":"Bitte eine HTTPS-Basisadresse angeben.","invalid_auth":"Token ungültig oder Zugriff verweigert.","cannot_connect":"ChurchTools ist nicht erreichbar."},"abort":{"already_configured":"Diese Instanz ist bereits eingerichtet."}}}
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "ChurchTools verbinden",
+        "description": "Gib die HTTPS-Adresse deiner ChurchTools-Instanz und deinen persönlichen Login-Token ein.",
+        "data": {
+          "url": "ChurchTools-URL",
+          "token": "Login-Token",
+          "service_keyword": "Suchbegriff für Gottesdienste"
+        }
+      },
+      "reauth_confirm": {
+        "title": "ChurchTools erneut verbinden",
+        "description": "Gib einen neuen Login-Token ein.",
+        "data": {
+          "token": "Login-Token"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Bitte eine HTTPS-Basisadresse angeben.",
+      "invalid_auth": "Token ungültig oder Zugriff verweigert.",
+      "cannot_connect": "ChurchTools ist nicht erreichbar."
+    },
+    "abort": {
+      "already_configured": "Diese Instanz ist bereits eingerichtet.",
+      "reauth_successful": "ChurchTools wurde erneut verbunden."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "next_service": {
+        "name": "ChurchTools Nächster Gottesdienst"
+      },
+      "agenda": {
+        "name": "ChurchTools Gottesdienst Ablauf"
+      },
+      "confirmed": {
+        "name": "ChurchTools Meine Dienste"
+      },
+      "pending": {
+        "name": "ChurchTools Offene Dienstanfragen"
+      },
+      "next_assignment": {
+        "name": "ChurchTools Mein nächster Dienst"
+      }
+    }
+  }
+}

@@ -1,42 +1,19 @@
-"""ChurchTools appointments exposed as a Home Assistant calendar."""
+"""Home Assistant calendar of readable ChurchTools appointments."""
+
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import timedelta
+
 from homeassistant.components.calendar import CalendarEntity, CalendarEvent
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
-from .coordinator import ChurchToolsCoordinator, event_start
-
-
-def convert(item: dict) -> CalendarEvent | None:
-    """Convert appointments while ignoring malformed rows."""
-    start = event_start(item)
-    if start is None:
-        return None
-    raw_end = item.get("endDate") or item.get("endDateTime") or item.get("end")
-    try:
-        end = datetime.fromisoformat(raw_end.replace("Z", "+00:00")) if isinstance(raw_end, str) else None
-        if end and end.tzinfo is None:
-            end = dt_util.as_local(end)
-        if end and end <= start:
-            end = None
-    except ValueError:
-        end = None
-    if end is None:
-        from datetime import timedelta
-        end = start + timedelta(hours=1)
-    return CalendarEvent(
-        start=start,
-        end=end,
-        summary=str(item.get("caption") or item.get("name") or item.get("title") or "ChurchTools Termin"),
-        description=str(item.get("information") or ""),
-        location=str(item.get("location") or ""),
-    )
+from .api import ChurchToolsError
+from .coordinator import ChurchToolsCoordinator
+from .models import appointments, boundary
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities) -> None:
@@ -53,11 +30,31 @@ class ChurchToolsCalendar(CoordinatorEntity[ChurchToolsCoordinator], CalendarEnt
         self._attr_unique_id = f"{entry.entry_id}_appointments"
 
     @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.data["appointments"] is not None
+
+    @property
     def event(self) -> CalendarEvent | None:
-        events = [event for row in self.coordinator.data["appointments"] if (event := convert(row))]
         now = dt_util.now()
-        return next((event for event in events if event.end > now), None)
+        tz = dt_util.DEFAULT_TIME_ZONE
+        for row in self.coordinator.data["appointments"] or []:
+            if boundary(row["end"], tz) > now:
+                return CalendarEvent(**row)
+        return None
 
     async def async_get_events(self, hass, start_date, end_date) -> list[CalendarEvent]:
-        events = [event for row in self.coordinator.data["appointments"] if (event := convert(row))]
-        return [event for event in events if event.end > start_date and event.start < end_date]
+        tz = dt_util.DEFAULT_TIME_ZONE
+        data = self.coordinator.data
+        rows = data["appointments"]
+        if (rows is None or start_date.date() < data["calendar_from"]
+                or end_date.date() >= data["calendar_to"]):
+            try:
+                raw = await self.coordinator.client.get_appointments(
+                    (start_date.date() - timedelta(days=1)).isoformat(),
+                    (end_date.date() + timedelta(days=1)).isoformat(),
+                )
+                rows = appointments(raw, tz)
+            except ChurchToolsError as err:
+                raise HomeAssistantError("ChurchTools calendar unavailable") from err
+        return [CalendarEvent(**row) for row in rows
+                if boundary(row["end"], tz) > start_date and boundary(row["start"], tz) < end_date]
