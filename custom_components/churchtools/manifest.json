@@ -8,6 +8,9 @@
     "@chrisih"
   ],
   "config_flow": true,
+  "dependencies": [
+    "http"
+  ],
   "documentation": "https://github.com/chrisih/Ha_ChurchTools",
   "integration_type": "service",
   "iot_class": "cloud_polling",
