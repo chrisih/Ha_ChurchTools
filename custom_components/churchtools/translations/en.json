@@ -1,0 +1,50 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect ChurchTools",
+        "description": "Enter your ChurchTools HTTPS instance URL and your personal login token.",
+        "data": {
+          "url": "ChurchTools URL",
+          "token": "Login token",
+          "service_keyword": "Keyword for worship services"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reconnect ChurchTools",
+        "description": "Enter a new login token.",
+        "data": {
+          "token": "Login token"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Enter an HTTPS instance root URL.",
+      "invalid_auth": "Invalid token or permission denied.",
+      "cannot_connect": "Cannot reach ChurchTools."
+    },
+    "abort": {
+      "already_configured": "This instance is already configured.",
+      "reauth_successful": "ChurchTools reconnected."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "next_service": {
+        "name": "ChurchTools Next worship service"
+      },
+      "agenda": {
+        "name": "ChurchTools Worship agenda"
+      },
+      "confirmed": {
+        "name": "ChurchTools My assignments"
+      },
+      "pending": {
+        "name": "ChurchTools Pending service requests"
+      },
+      "next_assignment": {
+        "name": "ChurchTools My next assignment"
+      }
+    }
+  }
+}

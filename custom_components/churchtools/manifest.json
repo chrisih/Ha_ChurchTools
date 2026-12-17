@@ -1,0 +1,17 @@
+{
+  "domain": "churchtools",
+  "name": "ChurchTools",
+  "categories": [
+    "productivity_information.calendars_todos"
+  ],
+  "codeowners": [
+    "@chrisih"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/chrisih/Ha_ChurchTools",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/chrisih/Ha_ChurchTools/issues",
+  "requirements": [],
+  "version": "0.2.0"
+}
