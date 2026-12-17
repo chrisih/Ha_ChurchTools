@@ -111,6 +111,8 @@ Referenzen:
 
 ## Markenhinweis
 
-Das ChurchTools-Symbol stammt aus dem [Logo der offiziellen Website](https://church.tools/wp-content/uploads/2022/04/churchtools_logo.png) und kennzeichnet ausschließlich die integrierte Plattform. Die Rechte verbleiben bei ChurchTools Innovations GmbH; das Symbol ist nicht Bestandteil einer etwaigen Open-Source-Lizenz dieses Projekts. Beachte die [Nutzungshinweise von ChurchTools](https://church.tools/de/presse/). Diese Integration ist nicht mit ChurchTools verbunden oder von ChurchTools offiziell unterstützt.
+Der eigene Quellcode und die Dokumentation stehen unter der [MIT-Lizenz](LICENSE). Das ChurchTools-Symbol ist davon ausdrücklich ausgenommen (siehe [NOTICE.md](NOTICE.md)).
+
+Das ChurchTools-Symbol stammt aus dem [Logo der offiziellen Website](https://church.tools/wp-content/uploads/2022/04/churchtools_logo.png) und kennzeichnet ausschließlich die integrierte Plattform. Die Rechte verbleiben bei ChurchTools Innovations GmbH; das Symbol ist nicht Bestandteil der MIT-Lizenz dieses Projekts. Beachte die [Nutzungshinweise von ChurchTools](https://church.tools/de/presse/). Diese Integration ist nicht mit ChurchTools verbunden oder von ChurchTools offiziell unterstützt.
 
 Die geplanten [GitHub-Repository-Metadaten](docs/repository-metadata.md) sind separat dokumentiert.
