@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -13,17 +14,19 @@ from .const import CONF_TOKEN, CONF_URL, DOMAIN
 from .coordinator import ChurchToolsCoordinator
 
 PLATFORMS = ["sensor", "calendar", "button", "todo"]
+TODO_CARD_URL = "/churchtools/churchtools-todo-card.js"
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
-    """Make the dashboard card available without exposing integration data."""
+    """Make the task card available without exposing integration data."""
     await hass.http.async_register_static_paths([
         StaticPathConfig(
-            "/churchtools/churchtools-todo-card.js",
+            TODO_CARD_URL,
             str(Path(__file__).parent / "frontend" / "churchtools-todo-card.js"),
             cache_headers=False,
         )
     ])
+    add_extra_js_url(hass, TODO_CARD_URL)
     return True
 
 
