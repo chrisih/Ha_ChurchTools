@@ -67,6 +67,11 @@
       "next_assignment_list": {
         "name": "ChurchTools My next assignment"
       }
+    },
+    "calendar": {
+      "assignments": {
+        "name": "ChurchTools My assignments (calendar)"
+      }
     }
   },
   "options": {
