@@ -13,11 +13,12 @@ from homeassistant.util import dt as dt_util
 
 from .api import ChurchToolsError
 from .coordinator import ChurchToolsCoordinator
-from .models import appointments, boundary
+from .models import appointments, assignment_calendar_events, boundary
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities) -> None:
-    async_add_entities([ChurchToolsCalendar(entry.runtime_data, entry)])
+    async_add_entities([ChurchToolsCalendar(entry.runtime_data, entry),
+                        ChurchToolsAssignmentCalendar(entry.runtime_data, entry)])
 
 
 class ChurchToolsCalendar(CoordinatorEntity[ChurchToolsCoordinator], CalendarEntity):
@@ -58,3 +59,38 @@ class ChurchToolsCalendar(CoordinatorEntity[ChurchToolsCoordinator], CalendarEnt
                 raise HomeAssistantError("ChurchTools calendar unavailable") from err
         return [CalendarEvent(**row) for row in rows
                 if boundary(row["end"], tz) > start_date and boundary(row["start"], tz) < end_date]
+
+
+class ChurchToolsAssignmentCalendar(CoordinatorEntity[ChurchToolsCoordinator], CalendarEntity):
+    """Upcoming confirmed personal assignments, independent of the list filter."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "assignments"
+    _attr_icon = "mdi:calendar-check"
+
+    def __init__(self, coordinator, entry):
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{entry.entry_id}_assignment_calendar"
+
+    @property
+    def available(self):
+        return super().available and self.coordinator.data.get("confirmed") is not None
+
+    def _events(self):
+        data = self.coordinator.data
+        return assignment_calendar_events(
+            data.get("confirmed") or [], data.get("assignment_agendas", {}),
+            dt_util.DEFAULT_TIME_ZONE,
+        )
+
+    @property
+    def event(self):
+        now = dt_util.now()
+        return next((CalendarEvent(**row) for row in self._events()
+                     if row["end"] > now), None)
+
+    async def async_get_events(self, hass, start_date, end_date):
+        if not self.available:
+            raise HomeAssistantError("ChurchTools assignment calendar unavailable")
+        return [CalendarEvent(**row) for row in self._events()
+                if row["end"] > start_date and row["start"] < end_date]

@@ -23,6 +23,7 @@ class Item:
     summary: str
     due: datetime
     status: Status
+    description: str | None = None
 
 
 class CoordinatorEntity:
@@ -61,6 +62,7 @@ class TestLists(unittest.TestCase):
         modules["ct_list.coordinator"].ChurchToolsCoordinator = object
         dt = modules["homeassistant.util.dt"]
         dt.utcnow = lambda: NOW
+        dt.DEFAULT_TIME_ZONE = timezone.utc
         modules["homeassistant.util"].dt = dt
         patcher = patch.dict(sys.modules, modules)
         patcher.start()
@@ -112,3 +114,16 @@ class TestLists(unittest.TestCase):
         self.assertEqual(entity.todo_items, [])
         self.coordinator.last_update_success = False
         self.assertFalse(entity.available)
+
+
+    def test_video_plan_in_confirmed_item_description_only(self):
+        self.coordinator.data["confirmed"] = [dict(row(3, 10), status="accepted")]
+        self.coordinator.data["pending"] = [dict(row(3, 10), status="pending")]
+        self.coordinator.data["assignment_agendas"] = {3: [{
+            "position": 1, "title": "Begrüßung", "type": "text",
+            "start": "2026-12-27T09:00:00Z",
+        }]}
+        confirmed = self.mod.ChurchToolsAssignmentList(self.coordinator, self.entry, "confirmed_list")
+        pending = self.mod.ChurchToolsAssignmentList(self.coordinator, self.entry, "pending_list")
+        self.assertIn("09:00 · Begrüßung", confirmed.todo_items[0].description)
+        self.assertIsNone(pending.todo_items[0].description)

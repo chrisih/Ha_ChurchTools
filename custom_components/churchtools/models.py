@@ -84,6 +84,9 @@ def service_requests(rows: list[dict], person_id: int, now: datetime,
             "start": start.isoformat(),
             "status": "accepted" if accepted is True else "pending",
         }
+        end = timestamp(event.get("endDate"), local_tz)
+        if end is not None and end > start:
+            item["end"] = end.isoformat()
         seen.add(request_id)
         (confirmed if accepted else pending).append(item)
         stats["confirmed" if accepted else "pending"] += 1
@@ -198,3 +201,48 @@ def appointments(rows: list[dict], local_tz: tzinfo) -> list[dict]:
         if item := appointment(row, local_tz):
             result[(item["uid"], item["start"])] = item
     return sorted(result.values(), key=lambda item: boundary(item["start"], local_tz))
+
+
+def video_assignment(row: dict, keyword: str) -> bool:
+    """Match video-related personal roles and the configured worship event name."""
+    role = "".join(c for c in row["service"].casefold() if c.isalnum())
+    return "video" in role and keyword.casefold() in row["event"].casefold()
+
+
+def assignment_description(row: dict, agendas: dict, local_tz: tzinfo) -> str:
+    """Describe only the normalized agenda of this assignment's own event."""
+    if row.get("status") != "accepted" or row.get("request_id") not in agendas:
+        return ""
+    items = agendas[row["request_id"]]
+    if items is None:
+        return "Gottesdienst-Ablauf nicht verfügbar."
+    if not items:
+        return "Noch keine Programmpunkte im Gottesdienst-Ablauf."
+    lines = ["Gottesdienst-Ablauf:"]
+    for item in items:
+        start = timestamp(item.get("start"), local_tz)
+        clock = start.astimezone(local_tz).strftime("%H:%M · ") if start else ""
+        title = item["title"] or item["type"]
+        lines.append(f'{item["position"]}. {clock}{title}')
+    return "\n".join(lines)
+
+
+def assignment_calendar_events(rows: list[dict], agendas: dict, local_tz: tzinfo) -> list[dict]:
+    """Build read-only calendar records, with a marked fallback for unknown end times."""
+    result = []
+    for row in rows:
+        start = datetime.fromisoformat(row["start"])
+        end = timestamp(row.get("end"), local_tz)
+        description = assignment_description(row, agendas, local_tz)
+        if end is None or end <= start:
+            end = start + timedelta(hours=1)
+            description = "\n\n".join(filter(None, (
+                description, "Endzeit nicht verfügbar (1 Stunde als Platzhalter)."
+            )))
+        result.append({
+            "start": start, "end": end,
+            "summary": " — ".join(filter(None, (row["service"], row["event"]))),
+            "description": description,
+            "uid": f'churchtools-assignment-{row["request_id"]}',
+        })
+    return sorted(result, key=lambda event: (event["start"], event["uid"]))

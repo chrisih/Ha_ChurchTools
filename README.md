@@ -8,7 +8,7 @@
 
 ChurchTools-Kalender, persönliche Dienstplanung und Gottesdienst-Ablauf in Home Assistant. Die Integration liest Daten aus deiner ChurchTools-Instanz und nimmt **keine Änderungen** an Diensten oder Terminen vor.
 
-**Version 0.2.2 – Beta.** Die API-Datenmodelle wurden anhand dokumentierter REST-Antworten geprüft. Automatisierte Tests verwenden künstliche Beispieldaten. Die erste Beta wurde erfolgreich installiert; ein vollständiger Live-Test der Dienstdaten und der neuen Synchronisierungsfunktionen steht noch aus.
+**Version 0.2.3 – Beta.** Die API-Datenmodelle wurden anhand dokumentierter REST-Antworten geprüft. Automatisierte Tests verwenden künstliche Beispieldaten. Die persönlichen Dienstlisten und der manuelle Sync wurden in einer echten Installation bestätigt. Die neue Kalender- und Ablaufdarstellung muss noch live geprüft werden.
 
 ## Installation über HACS / Marketplace
 
@@ -107,6 +107,16 @@ cards:
 ```
 
 Die Entity-IDs sind Beispiele; wähle die tatsächlich erzeugten `todo.*`-Entitäten. Die bisherigen `sensor.*`-Entitäten und IDs werden nicht ersetzt. Ihr Standard-Detaildialog zeigt weiterhin den Zustandsverlauf.
+
+### Eigener Dienstkalender und Videotechnik-Ablauf (ab 0.2.3)
+
+Der zusätzliche Kalender **ChurchTools Meine Dienste (Kalender)** (Domain `calendar`) zeigt ausschließlich deine bestätigten zukünftigen Dienste, unabhängig vom Listenzeitraum. Wähle ihn im Kalender in der Seitenleiste aus oder nutze eine Kalenderkarte im Dashboard. Der bisherige allgemeine Termin-Kalender bleibt erhalten.
+
+Kalendertermine zeigen Dienst und Veranstaltung, Start und – soweit von ChurchTools geliefert – Ende. Fehlt eine gültige Endzeit sowohl in der Dienstanfrage als auch in der Eventliste, wird eine Stunde als ausdrücklich gekennzeichneter Platzhalter angezeigt. Es werden nur zukünftige Dienste abgefragt; vergangene Dienste werden nicht archiviert.
+
+Bei bestätigten Diensten, deren Dienstname „Video“ enthält und deren Veranstaltung dem konfigurierten Gottesdienst-Suchbegriff entspricht, wird der Ablauf für die **genau zugehörige Event-ID** geladen. Öffne den Dienst im Kalender: Die Terminbeschreibung enthält den Ablauf mit Programmpunkten und gegebenenfalls Uhrzeiten in der Home-Assistant-Zeitzone. Der Ablauf wird auch als Beschreibung des Aufgabenlisteneintrags bereitgestellt (Darstellung abhängig vom HA-Frontend). Mehrere Dienste desselben Events und der allgemeine nächste Gottesdienst teilen denselben Abruf. Bei fehlendem Ablauf oder fehlender Berechtigung bleibt der Dienst sichtbar. Die Diagnose enthält nur den aggregierten Status `assignment_agendas`; es werden keine Ablaufdaten in der Diagnose ausgegeben.
+
+Die Integration bleibt schreibgeschützt. Kalenderbeschreibungen können interne Gottesdienstinformationen enthalten: Dashboard- und Kalenderzugriff entsprechend beschränken.
 
 ### Beispiel-Dashboard
 
