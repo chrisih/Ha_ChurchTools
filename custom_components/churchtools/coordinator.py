@@ -20,7 +20,8 @@ from .const import (
     CONF_SERVICE_KEYWORD, DEFAULT_SERVICE_KEYWORD, DOMAIN,
     CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL, MIN_UPDATE_INTERVAL, MAX_UPDATE_INTERVAL,
 )
-from .models import agenda_items, appointments, next_event, service_requests
+from .models import (agenda_items, appointments, next_event, service_requests,
+                     positive_id, timestamp, video_assignment)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -87,9 +88,59 @@ class ChurchToolsCoordinator(DataUpdateCoordinator[dict]):
         self._status(name, "ok")
         return result
 
+    async def _fetch_agenda(self, event_id, tz):
+        """Read a single event agenda without logging its ID or contents."""
+        try:
+            raw = await self.client.get(f"/events/{event_id}/agenda")
+            if not isinstance(raw, dict):
+                raise ValueError("Invalid agenda shape")
+            return agenda_items(raw, event_id, tz), "ok"
+        except ChurchToolsNotFound:
+            return None, "no_agenda"
+        except ChurchToolsAuthenticationError:
+            raise ConfigEntryAuthFailed("ChurchTools authentication failed") from None
+        except ChurchToolsError as err:
+            return None, error_code(err)
+        except ValueError:
+            return None, "invalid_response"
+
+    async def _assignment_agendas(self, confirmed, keyword, tz, service, agenda):
+        """Fetch each matching event once; one failure does not hide assignments."""
+        if confirmed is None:
+            self._status("assignment_agendas", "not_attempted")
+            return {}
+        targets = [row for row in confirmed if video_assignment(row, keyword)]
+        if not targets:
+            self._status("assignment_agendas", "not_applicable")
+            return {}
+        cache = {}
+        if service:
+            cache[service["event_id"]] = (agenda, self.sections["agenda"])
+        semaphore = asyncio.Semaphore(4)
+
+        async def fetch(event_id):
+            async with semaphore:
+                return event_id, await self._fetch_agenda(event_id, tz)
+
+        ids = {row["event_id"] for row in targets if row["event_id"] is not None}
+        results = await asyncio.gather(*(fetch(id_) for id_ in sorted(ids - cache.keys())),
+                                       return_exceptions=True)
+        for result in results:
+            if isinstance(result, BaseException):
+                self._status("assignment_agendas", "authentication_failed")
+                raise result
+            event_id, value = result
+            cache[event_id] = value
+        statuses = [cache.get(row["event_id"], (None, "invalid_response"))[1] for row in targets]
+        self._status("assignment_agendas", "ok" if all(
+            status in ("ok", "no_agenda") for status in statuses
+        ) else "partial_failure")
+        return {row["request_id"]: cache.get(row["event_id"], (None, "invalid_response"))[0]
+                for row in targets}
+
     async def _async_update_data(self) -> dict:
         now = self.last_attempt = dt_util.utcnow()
-        self.sections = dict.fromkeys(("identity", "calendar", "events", "services", "agenda"), "not_attempted")
+        self.sections = dict.fromkeys(("identity", "calendar", "events", "services", "agenda", "assignment_agendas"), "not_attempted")
         self.service_counts = {}
         today = dt_util.as_local(now).date()
         tz = dt_util.DEFAULT_TIME_ZONE
@@ -125,20 +176,11 @@ class ChurchToolsCoordinator(DataUpdateCoordinator[dict]):
         agenda = None
         if service:
             try:
-                raw = await self.client.get(f"/events/{service['event_id']}/agenda")
-                if not isinstance(raw, dict):
-                    raise ValueError("Invalid agenda shape")
-                agenda = agenda_items(raw, service["event_id"], tz)
-                self._status("agenda", "ok")
-            except ChurchToolsNotFound:
-                self._status("agenda", "no_agenda")
-            except ChurchToolsAuthenticationError:
+                agenda, status = await self._fetch_agenda(service["event_id"], tz)
+            except ConfigEntryAuthFailed:
                 self._status("agenda", "authentication_failed")
-                raise ConfigEntryAuthFailed("ChurchTools authentication failed") from None
-            except ChurchToolsError as err:
-                self._status("agenda", error_code(err))
-            except ValueError:
-                self._status("agenda", "invalid_response")
+                raise
+            self._status("agenda", status)
         elif event_rows is not None:
             self._status("agenda", "not_applicable")
         confirmed, pending = None, None
@@ -150,6 +192,14 @@ class ChurchToolsCoordinator(DataUpdateCoordinator[dict]):
             else:
                 self.last_services_success = dt_util.utcnow()
             _LOGGER.debug("ChurchTools service counts: %s", self.service_counts)
+        # Event list can supply a real end time if the service request omits it.
+        ends = {positive_id(row.get("id")): timestamp(row.get("endDate"), tz)
+                for row in event_rows or []}
+        for row in confirmed or []:
+            end = ends.get(row["event_id"]) if row["event_id"] is not None else None
+            if "end" not in row and end and end > timestamp(row["start"], tz):
+                row["end"] = end.isoformat()
+        assignment_agendas = await self._assignment_agendas(confirmed, keyword, tz, service, agenda)
         calendar_data = appointments(calendar_rows, tz) if calendar_rows is not None else None
         if all(status in ("ok", "not_applicable", "no_agenda") for status in self.sections.values()):
             self.last_success = dt_util.utcnow()
@@ -162,4 +212,5 @@ class ChurchToolsCoordinator(DataUpdateCoordinator[dict]):
             "agenda": agenda,
             "confirmed": confirmed,
             "pending": pending,
+            "assignment_agendas": assignment_agendas,
         }
