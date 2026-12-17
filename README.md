@@ -8,7 +8,7 @@
 
 ChurchTools-Kalender, persönliche Dienstplanung und Gottesdienst-Ablauf in Home Assistant. Dienstanfragen können über die Aufgabenliste in ChurchTools zugesagt werden; Termine werden nicht verändert.
 
-**Version 0.2.5 – Beta.** Automatisierte Tests verwenden künstliche Beispieldaten. Die gemeinsame Kalenderansicht und die Zusage aus Home Assistant müssen noch live geprüft werden.
+**Version 0.2.6 – Beta.** Automatisierte Tests verwenden künstliche Beispieldaten. Die gemeinsame Kalenderansicht, die Dashboard-Karte und die Zusage aus Home Assistant müssen noch live geprüft werden.
 
 ## Installation über HACS / Marketplace
 
@@ -77,6 +77,22 @@ Diagnosen enthalten keine Token, Serveradressen, Personen-IDs, Namen, Terminbesc
 **Achtung:** Das Abhaken einer offenen Anfrage sagt diesen Dienst unmittelbar in ChurchTools zu und kann dort Benachrichtigungen auslösen. Danach erscheint er als `[OK]` erneut ohne Häkchen, weil der Dienst noch bevorsteht. Bestätigte Dienste können nicht abgehakt, umbenannt oder über die Liste abgesagt werden. Die Integration prüft vor dem Absenden erneut, dass die Anfrage noch dem angemeldeten Benutzer gehört und offen ist. Falls ein Fehler nach dem Absenden auftritt, prüfe den Status in ChurchTools, bevor du es erneut versuchst.
 
 Die frühere Liste bestätigter Dienste wird weiterverwendet; die separaten Aufgabenlisten für offene Anfragen und den nächsten Dienst werden entfernt. Bei einem fehlgeschlagenen Dienstabruf wird die gemeinsame Liste nicht verfügbar statt unvollständig angezeigt.
+
+#### Dashboard-Karte mit vollständigem Ablauf
+
+Die optionale Karte zeigt den vollständigen Ablauf beim Aufklappen eines Eintrags. Die native Aufgaben-Seitenleiste bleibt unverändert. Nach Installation oder Update der Integration:
+
+1. Home Assistant neu starten.
+2. Unter **Einstellungen → Dashboards → Ressourcen** eine JavaScript-Modul-Ressource mit der URL `/churchtools/churchtools-todo-card.js` hinzufügen. Je nach HA-Konfiguration muss dafür der erweiterte Modus aktiviert sein.
+3. Im Dashboard eine manuelle Karte hinzufügen und die tatsächliche Aufgabenlisten-Entity-ID eintragen:
+
+```yaml
+type: custom:churchtools-todo-card
+entity: todo.churchtools_meine_dienste
+title: Meine ChurchTools-Dienste
+```
+
+Die Entity-ID steht unter **Einstellungen → Geräte & Dienste → ChurchTools → Entitäten**. Offene Anfragen können nach einer Bestätigung per Häkchen zugesagt werden; bestätigte Dienste haben ein deaktiviertes Häkchen. Die Karte zeigt den Ablauf nur an und ändert ihn nicht. Falls die Karte nach dem Update nicht erscheint, den Browser neu laden.
 
 ### Gemeinsamer Kalender und Ablaufpläne
 
