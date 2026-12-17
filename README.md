@@ -8,7 +8,7 @@
 
 ChurchTools-Kalender, persönliche Dienstplanung und Gottesdienst-Ablauf in Home Assistant. Dienstanfragen können über die Aufgabenliste in ChurchTools zugesagt werden; Termine werden nicht verändert.
 
-**Version 0.2.7 – Beta.** Automatisierte Tests verwenden künstliche Beispieldaten. Die gemeinsame Kalenderansicht, die Dashboard-Karte und die Zusage aus Home Assistant müssen noch live geprüft werden.
+**Version 0.2.8 – Beta.** Automatisierte Tests verwenden künstliche Beispieldaten. Die gemeinsame Kalenderansicht, die Dashboard-Karte und die Zusage aus Home Assistant müssen noch live geprüft werden.
 
 ## Installation über HACS / Marketplace
 
