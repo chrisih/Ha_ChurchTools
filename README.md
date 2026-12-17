@@ -6,9 +6,9 @@
 
 [![Validate integration](https://github.com/chrisih/Ha_ChurchTools/actions/workflows/validate.yml/badge.svg)](https://github.com/chrisih/Ha_ChurchTools/actions/workflows/validate.yml)
 
-ChurchTools-Kalender, persönliche Dienstplanung und Gottesdienst-Ablauf in Home Assistant. Die Integration liest Daten aus deiner ChurchTools-Instanz und nimmt **keine Änderungen** an Diensten oder Terminen vor.
+ChurchTools-Kalender, persönliche Dienstplanung und Gottesdienst-Ablauf in Home Assistant. Dienstanfragen können über die Aufgabenliste in ChurchTools zugesagt werden; Termine werden nicht verändert.
 
-**Version 0.2.4 – Beta.** Die API-Datenmodelle wurden anhand dokumentierter REST-Antworten geprüft. Automatisierte Tests verwenden künstliche Beispieldaten. Die persönlichen Dienstlisten und der manuelle Sync wurden in einer echten Installation bestätigt. Die Ablaufdarstellung aller bestätigten persönlichen Dienste muss noch live geprüft werden.
+**Version 0.2.5 – Beta.** Automatisierte Tests verwenden künstliche Beispieldaten. Die gemeinsame Kalenderansicht und die Zusage aus Home Assistant müssen noch live geprüft werden.
 
 ## Installation über HACS / Marketplace
 
@@ -36,7 +36,8 @@ Den Token ausschließlich direkt in Home Assistant eingeben. Nicht in GitHub Iss
 
 | Entität (deutscher Name) | Zustand | Attribute |
 |---|---|---|
-| ChurchTools Termine | Kalender | Kalendertermine, inkl. Serien und ganztägiger Termine |
+| ChurchTools Termine | Kalender | Kalendertermine und optional bestätigte persönliche Dienste |
+| ChurchTools Dienste und Anfragen | Aufgabenliste | Bestätigte Dienste und offene persönliche Anfragen |
 | ChurchTools Nächster Gottesdienst | Startzeit | `event`: Titel, Event-ID, UTC-Startzeit |
 | ChurchTools Gottesdienst Ablauf | Anzahl der Programmpunkte | `items`: Reihenfolge, Titel, Typ, Start, Dauer in Sekunden/Minuten, Kennzeichnung vor dem Event |
 | ChurchTools Meine Dienste | Anzahl bestätigter zukünftiger Dienste | `items`: Dienst, Event, Start, IDs, Status |
@@ -49,7 +50,7 @@ Den Token ausschließlich direkt in Home Assistant eingeben. Nicht in GitHub Iss
 
 Die konkreten Entity-IDs vergibt Home Assistant. Du findest sie unter **Einstellungen → Geräte & Dienste → ChurchTools → Entitäten**.
 
-Die zwei Dienstlisten beziehen sich nur auf den angemeldeten Benutzer: bestätigt (`isAccepted=true`) oder offen (`isAccepted=false`), mit gültigen Anfragen und künftigem Start. Abgelehnte/ungültige Einträge zählen nicht dazu. Offene Anfragen sind **nicht** unbesetzte Dienste beliebiger Personen.
+Die Aufgabenliste bezieht sich nur auf den angemeldeten Benutzer: bestätigt (`isAccepted=true`) oder offen (`isAccepted=false`), mit gültigen Anfragen und künftigem Start. Abgelehnte/ungültige Einträge zählen nicht dazu. Offene Anfragen sind **nicht** unbesetzte Dienste beliebiger Personen.
 
 Die Aktualisierung erfolgt standardmäßig alle 15 Minuten (unter **Einstellungen → Geräte & Dienste → ChurchTools → Konfigurieren** zwischen 5 und 60 Minuten einstellbar). Der Kalender hält 30 vergangene und 90 kommende Tage im Cache; andere Zeiträume können direkt abgefragt werden. Die Auswahl des nächsten Gottesdienstes berücksichtigt die kommenden 90 Tage. Zeitstempel sind ISO-8601/UTC und werden von Home Assistant in der konfigurierten Zeitzone dargestellt.
 
@@ -69,54 +70,23 @@ Unter **Einstellungen → Geräte & Dienste → ChurchTools → Dreipunkt-Menü 
 
 Diagnosen enthalten keine Token, Serveradressen, Personen-IDs, Namen, Terminbeschreibungen oder Rohdaten. Die Daten werden nur lokal erzeugt. Bitte vor dem Teilen dennoch prüfen. Ausgehende Anfragen an andere Personen zählen bewusst nicht als eigene offene Anfragen.
 
-### Native Dienstlisten (ab 0.2.2)
+### Gemeinsame Aufgabenliste
 
-Zusätzlich zu den bisherigen Sensoren gibt es drei schreibgeschützte Aufgabenlisten (Domain `todo`):
+**ChurchTools Dienste und Anfragen** zeigt bestätigte Dienste mit `[OK]`, offene Anfragen mit `[?]`, chronologisch nach Startzeit. Der Zeitraum lässt sich unter **ChurchTools → Konfigurieren** auf 7, 30, 90 Tage oder alle zukünftigen Dienste einstellen. Die Sensoren bleiben davon unabhängig.
 
-- **ChurchTools Offene Dienstanfragen** – unbeantwortete persönliche Anfragen.
-- **ChurchTools Meine Dienste** – bestätigte zukünftige Einteilungen.
-- **ChurchTools Mein nächster Dienst** – nur die nächste bestätigte Einteilung, unabhängig vom Listenzeitraum.
+**Achtung:** Das Abhaken einer offenen Anfrage sagt diesen Dienst unmittelbar in ChurchTools zu und kann dort Benachrichtigungen auslösen. Danach erscheint er als `[OK]` erneut ohne Häkchen, weil der Dienst noch bevorsteht. Bestätigte Dienste können nicht abgehakt, umbenannt oder über die Liste abgesagt werden. Die Integration prüft vor dem Absenden erneut, dass die Anfrage noch dem angemeldeten Benutzer gehört und offen ist. Falls ein Fehler nach dem Absenden auftritt, prüfe den Status in ChurchTools, bevor du es erneut versuchst.
 
-Jede Zeile enthält Dienst und Veranstaltungsname, die Startzeit steht als Fälligkeitszeit zur Verfügung. Die Reihenfolge ist chronologisch. Alle Einträge sind als ausstehend markiert, da sie noch in der Zukunft liegen; bestätigt bedeutet in ChurchTools nicht bereits erledigt. Die Listen können nicht abgehakt oder verändert werden. Bei einem fehlgeschlagenen Dienstabruf werden sie nicht verfügbar statt leer angezeigt.
+Die frühere Liste bestätigter Dienste wird weiterverwendet; die separaten Aufgabenlisten für offene Anfragen und den nächsten Dienst werden entfernt. Bei einem fehlgeschlagenen Dienstabruf wird die gemeinsame Liste nicht verfügbar statt unvollständig angezeigt.
 
-Unter **Einstellungen → Geräte & Dienste → ChurchTools → Konfigurieren** kannst du den Betrachtungszeitraum für die beiden längeren Listen auf 7, 30, 90 Tage oder alle zukünftigen Dienste (Standard) einstellen. Der Zeitraum beschränkt nur diese Listen, nicht den API-Abruf und nicht die bisherigen Sensoren. Die nächsten Dienste bleiben damit für Automatisierungen weiterhin verfügbar.
+### Gemeinsamer Kalender und Ablaufpläne
 
-Füge die drei Entitäten unter **Aufgaben** in der Seitenleiste oder als native Aufgabenlistenkarten zum Dashboard hinzu (keine zusätzliche Integration notwendig). Beispiel für ein vertikales Dashboard:
-
-```yaml
-type: vertical-stack
-cards:
-  - type: todo-list
-    entity: todo.churchtools_mein_nachster_dienst
-    title: Mein nächster Dienst
-    hide_create: true
-    hide_completed: true
-    hide_section_headers: true
-  - type: todo-list
-    entity: todo.churchtools_meine_dienste
-    title: Meine Dienste
-    hide_create: true
-    hide_completed: true
-    hide_section_headers: true
-  - type: todo-list
-    entity: todo.churchtools_offene_dienstanfragen
-    title: Offene Dienstanfragen
-    hide_create: true
-    hide_completed: true
-    hide_section_headers: true
-```
-
-Die Entity-IDs sind Beispiele; wähle die tatsächlich erzeugten `todo.*`-Entitäten. Die bisherigen `sensor.*`-Entitäten und IDs werden nicht ersetzt. Ihr Standard-Detaildialog zeigt weiterhin den Zustandsverlauf.
-
-### Eigener Dienstkalender und Ablaufpläne (ab 0.2.3, erweitert in 0.2.4)
-
-Der zusätzliche Kalender **ChurchTools Meine Dienste (Kalender)** (Domain `calendar`) zeigt ausschließlich deine bestätigten zukünftigen Dienste, unabhängig vom Listenzeitraum. Wähle ihn im Kalender in der Seitenleiste aus oder nutze eine Kalenderkarte im Dashboard. Der bisherige allgemeine Termin-Kalender bleibt erhalten.
+Der Kalender **ChurchTools Termine** zeigt alle lesbaren Termine und optional bestätigte persönliche Dienste. Unter **ChurchTools → Konfigurieren** lässt sich die Anzeige der Dienste ausschalten. Der bisherige separate Dienstkalender wird entfernt.
 
 Kalendertermine zeigen Dienst und Veranstaltung, Start und – soweit von ChurchTools geliefert – Ende. Fehlt eine gültige Endzeit sowohl in der Dienstanfrage als auch in der Eventliste, wird eine Stunde als ausdrücklich gekennzeichneter Platzhalter angezeigt. Es werden nur zukünftige Dienste abgefragt; vergangene Dienste werden nicht archiviert.
 
-Für jeden bestätigten Dienst mit Event-ID wird der Ablauf der **genau zugehörigen Event-ID** geladen, unabhängig vom Dienst- oder Veranstaltungstitel. Öffne den Dienst im Kalender: Falls ChurchTools einen Ablauf bereitstellt, enthält die Terminbeschreibung dessen Programmpunkte und gegebenenfalls Uhrzeiten in der Home-Assistant-Zeitzone. Der Ablauf wird auch als Beschreibung des Aufgabenlisteneintrags bereitgestellt (Darstellung abhängig vom HA-Frontend). Mehrere Dienste desselben Events und der allgemeine nächste Gottesdienst teilen denselben Abruf. Bei fehlendem Ablauf oder fehlender Berechtigung bleibt der Dienst sichtbar. Die Diagnose enthält nur den aggregierten Status `assignment_agendas`; es werden keine Ablaufdaten in der Diagnose ausgegeben.
+Ein Dienst wird nur dann mit einem Kalendertermin zusammengeführt, wenn ChurchTools dessen Event über die Termin-ID und den konkreten Startzeitpunkt eindeutig zuordnet. Andernfalls bleiben beide Einträge sichtbar. Mehrere Dienste desselben Events stehen gemeinsam im Titel. Vorhandene Terminbeschreibung und Ablauf bleiben in den Details erhalten. Für jeden bestätigten Dienst mit Event-ID wird der Ablauf geladen und auch in der Aufgabenliste bereitgestellt (Darstellung abhängig vom HA-Frontend). Bei fehlendem Ablauf oder fehlender Berechtigung bleibt der Dienst sichtbar. Die Diagnose enthält nur aggregierte Statuswerte; es werden keine Ablaufdaten darin ausgegeben.
 
-Die Integration bleibt schreibgeschützt. Kalenderbeschreibungen können interne Gottesdienstinformationen enthalten: Dashboard- und Kalenderzugriff entsprechend beschränken.
+Kalenderbeschreibungen können interne Gottesdienstinformationen enthalten: Dashboard- und Kalenderzugriff entsprechend beschränken.
 
 ### Beispiel-Dashboard
 
@@ -152,10 +122,10 @@ content: |
 
 ### Datenschutz und Einschränkungen
 
-- Ausschließlich HTTPS und GET-Anfragen; kein Redirect mit Login-Token.
+- Ausschließlich HTTPS; kein Redirect mit Login-Token. Nur Dienstzusagen verwenden einen schreibenden POST.
 - Die Dienst- und Ablaufattribute werden auf die für das Dashboard benötigten Felder beschränkt. Keine Rohdaten von Personen, Notizen oder fremde Kontaktdaten.
 - Kalenderbeschreibungen können personenbezogene Informationen enthalten. Dashboardzugriff und Recorder-Verlauf entsprechend absichern.
-- Keine Zusage, Absage oder Änderung von Diensten in Home Assistant. Für diese Aktionen ChurchTools nutzen.
+- Dienstanfragen können zugesagt, aber nicht abgesagt oder anderweitig geändert werden.
 - Die Verfügbarkeit des Zugriffs und das Datenformat hängen von ChurchTools-Version und Benutzerrechten ab. Noch keine bestätigte Live-Kompatibilität für eine bestimmte Installation.
 
 ## Entwicklung
@@ -168,7 +138,7 @@ python -m unittest discover -s tests -v
 
 GitHub Actions führen die Tests sowie HACS- und Home-Assistant-Validierung aus (soweit der jeweilige Dienst die Repository-Voraussetzungen erfüllt).
 
-Verwendete lesende REST-Endpunkte: `/whoami`, `/calendars`, `/calendars/appointments`, `/events`, `/events/{eventId}/agenda`, `/persons/{personId}/servicerequests`.
+Verwendete REST-Endpunkte: lesend `/whoami`, `/calendars`, `/calendars/appointments`, `/events`, `/events/{eventId}`, `/events/{eventId}/agenda`, `/persons/{personId}/servicerequests`; schreibend ausschließlich `POST /events/{eventId}/servicerequests/{requestId}/accept`.
 
 Referenzen:
 

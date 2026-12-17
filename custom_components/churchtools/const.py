@@ -16,3 +16,6 @@ UPDATE_INTERVAL = timedelta(minutes=DEFAULT_UPDATE_INTERVAL)
 CONF_SERVICE_LIST_PERIOD = "service_list_period"
 DEFAULT_SERVICE_LIST_PERIOD = "all"
 SERVICE_LIST_PERIODS = ("days_7", "days_30", "days_90", "all")
+
+CONF_SHOW_ASSIGNMENTS = "show_assignments"
+DEFAULT_SHOW_ASSIGNMENTS = True

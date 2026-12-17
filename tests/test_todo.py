@@ -1,13 +1,13 @@
-"""Isolated native list tests with Home Assistant interface doubles."""
+"""Tests for unified personal assignment list and explicit acceptance."""
 import importlib
 import pathlib
 import sys
 import types
 import unittest
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
-from enum import Enum
-from unittest.mock import patch
+from enum import Enum, IntFlag
+from unittest.mock import AsyncMock, MagicMock, patch
 
 ROOT = pathlib.Path(__file__).parents[1] / "custom_components/churchtools"
 NOW = datetime(2026, 12, 17, tzinfo=timezone.utc)
@@ -15,6 +15,11 @@ NOW = datetime(2026, 12, 17, tzinfo=timezone.utc)
 
 class Status(Enum):
     NEEDS_ACTION = "needs_action"
+    COMPLETED = "completed"
+
+
+class Features(IntFlag):
+    UPDATE_TODO_ITEM = 4
 
 
 @dataclass
@@ -39,25 +44,28 @@ class CoordinatorEntity:
         return cls
 
 
-def row(id_, days, service="Technik", event="Gottesdienst"):
-    return {"request_id": id_, "service": service, "event": event,
-            "start": (NOW + timedelta(days=days)).isoformat()}
+def row(id_, days, status):
+    return {"request_id": id_, "event_id": 8, "service": "Technik", "event": "Gottesdienst",
+            "start": (NOW + timedelta(days=days)).isoformat(), "status": status}
 
 
-class TestLists(unittest.TestCase):
+class TestLists(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         pkg = types.ModuleType("ct_list")
         pkg.__path__ = [str(ROOT)]
         modules = {"ct_list": pkg}
         for name in ("homeassistant", "homeassistant.components",
                      "homeassistant.components.todo", "homeassistant.helpers",
+                     "homeassistant.helpers.entity_registry", "homeassistant.exceptions",
                      "homeassistant.helpers.update_coordinator", "homeassistant.util",
                      "homeassistant.util.dt", "ct_list.coordinator"):
             modules[name] = types.ModuleType(name)
         todo = modules["homeassistant.components.todo"]
         todo.TodoItem = Item
         todo.TodoItemStatus = Status
+        todo.TodoListEntityFeature = Features
         todo.TodoListEntity = type("TodoListEntity", (), {})
+        modules["homeassistant.exceptions"].HomeAssistantError = type("HomeAssistantError", (Exception,), {})
         modules["homeassistant.helpers.update_coordinator"].CoordinatorEntity = CoordinatorEntity
         modules["ct_list.coordinator"].ChurchToolsCoordinator = object
         dt = modules["homeassistant.util.dt"]
@@ -68,62 +76,82 @@ class TestLists(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.mod = importlib.import_module("ct_list.todo")
+        raw_request = {"id": 2, "personId": 12, "isAccepted": False, "isValid": True,
+                       "event": {"id": 8, "startDate": (NOW + timedelta(days=1)).isoformat()}}
         self.coordinator = types.SimpleNamespace(
-            data={"confirmed": [row(3, 10), row(2, 1), row(1, -1)],
-                  "pending": [row(9, 2)]}, last_update_success=True,
+            data={"confirmed": [row(3, 10, "accepted"), row(1, -1, "accepted")],
+                  "pending": [row(2, 1, "pending")]},
+            last_update_success=True,
+            client=types.SimpleNamespace(accept_service_request=AsyncMock(return_value={"id": 13}),
+                                         verify=AsyncMock(return_value=12),
+                                         get_list=AsyncMock(return_value=[raw_request])),
+            async_refresh=AsyncMock(),
+        )
+        self.coordinator.async_refresh.side_effect = lambda: self.coordinator.data.update(
+            pending=[], confirmed=[row(13, 1, "accepted")]
         )
         self.entry = types.SimpleNamespace(entry_id="entry", options={})
+        self.entry.runtime_data = self.coordinator
+        self.entity = self.mod.ChurchToolsAssignmentList(self.coordinator, self.entry)
 
-    def test_sort_and_filter_past(self):
-        items = self.mod.assignment_items(self.coordinator.data["confirmed"], NOW, "all")
+    async def test_setup_removes_old_lists_and_registers_one(self):
+        registry = MagicMock()
+        registry.async_get_entity_id.side_effect = ["todo.old_pending", "todo.old_next"]
+        added = MagicMock()
+        with patch.object(self.mod.er, "async_get", return_value=registry, create=True):
+            await self.mod.async_setup_entry(None, self.entry, added)
+        self.assertEqual(registry.async_remove.call_count, 2)
+        self.assertEqual(len(added.call_args.args[0]), 1)
+
+    def test_combines_sorts_and_distinguishes_status(self):
+        items = self.entity.todo_items
         self.assertEqual([x.uid for x in items], ["2", "3"])
-        self.assertEqual(items[0].summary, "Technik — Gottesdienst")
-        self.assertEqual(items[0].due, NOW + timedelta(days=1))
-        self.assertEqual(items[0].status, Status.NEEDS_ACTION)
-
-    def test_period_boundary(self):
-        rows = [row(1, 7), row(2, 8), row(3, 30), row(4, 90), row(5, 91)]
-        for period, expected in (("days_7", 1), ("days_30", 3), ("days_90", 4), ("all", 5)):
-            self.assertEqual(len(self.mod.assignment_items(rows, NOW, period)), expected)
-
-    def test_next_ignores_range_and_excludes_past(self):
-        items = self.mod.assignment_items([row(1, -1), row(2, 10), row(3, 15)], NOW, "days_7", next_only=True)
-        self.assertEqual([x.uid for x in items], ["2"])
-
-    def test_distinct_entities_readonly_and_correct_sources(self):
-        entities = [self.mod.ChurchToolsAssignmentList(self.coordinator, self.entry, k)
-                    for k in self.mod.LISTS]
-        self.assertEqual(len({e._attr_unique_id for e in entities}), 3)
-        self.assertEqual([[i.uid for i in e.todo_items] for e in entities],
-                         [["2", "3"], ["9"], ["2"]])
-        self.assertTrue(all(e._attr_supported_features == 0 for e in entities))
-
-    def test_options_only_affect_view(self):
+        self.assertTrue(items[0].summary.startswith("[?]"))
+        self.assertTrue(items[1].summary.startswith("[OK]"))
+        self.assertTrue(all(x.status == Status.NEEDS_ACTION for x in items))
         self.entry.options["service_list_period"] = "days_7"
-        entity = self.mod.ChurchToolsAssignmentList(self.coordinator, self.entry, "confirmed_list")
-        self.assertEqual([i.uid for i in entity.todo_items], ["2"])
-        self.assertEqual(len(self.coordinator.data["confirmed"]), 3)
+        self.assertEqual(len(self.mod.ChurchToolsAssignmentList(self.coordinator, self.entry).todo_items), 1)
 
-    def test_unavailable_not_empty(self):
-        entity = self.mod.ChurchToolsAssignmentList(self.coordinator, self.entry, "pending_list")
+    def test_unavailable_if_either_source_fails(self):
         self.coordinator.data["pending"] = None
-        self.assertFalse(entity.available)
-        self.assertIsNone(entity.todo_items)
-        self.coordinator.data["pending"] = []
-        self.assertTrue(entity.available)
-        self.assertEqual(entity.todo_items, [])
-        self.coordinator.last_update_success = False
-        self.assertFalse(entity.available)
+        self.assertFalse(self.entity.available)
+        self.assertIsNone(self.entity.todo_items)
 
+    async def test_completion_accepts_only_pending_request(self):
+        item = self.entity.todo_items[0]
+        await self.entity.async_update_todo_item(replace(item, status=Status.COMPLETED))
+        self.coordinator.client.accept_service_request.assert_awaited_once_with(8, 2)
+        self.coordinator.async_refresh.assert_awaited_once()
+        with self.assertRaises(Exception):
+            await self.entity.async_update_todo_item(replace(item, status=Status.COMPLETED))
+        self.coordinator.client.accept_service_request.assert_awaited_once()
 
-    def test_agenda_in_confirmed_item_description_only(self):
-        self.coordinator.data["confirmed"] = [dict(row(3, 10), status="accepted")]
-        self.coordinator.data["pending"] = [dict(row(3, 10), status="pending")]
-        self.coordinator.data["assignment_agendas"] = {3: [{
-            "position": 1, "title": "Begrüßung", "type": "text",
-            "start": "2026-12-27T09:00:00Z",
-        }]}
-        confirmed = self.mod.ChurchToolsAssignmentList(self.coordinator, self.entry, "confirmed_list")
-        pending = self.mod.ChurchToolsAssignmentList(self.coordinator, self.entry, "pending_list")
-        self.assertIn("09:00 · Begrüßung", confirmed.todo_items[0].description)
-        self.assertIsNone(pending.todo_items[0].description)
+    async def test_confirmed_edits_and_missing_event_cannot_write(self):
+        pending, confirmed = self.entity.todo_items
+        for item in (replace(confirmed, status=Status.COMPLETED),
+                     replace(pending, status=Status.COMPLETED, summary="Changed"),
+                     replace(pending, status=Status.NEEDS_ACTION)):
+            with self.assertRaises(Exception):
+                await self.entity.async_update_todo_item(item)
+        self.coordinator.data["pending"][0]["event_id"] = None
+        with self.assertRaises(Exception):
+            await self.entity.async_update_todo_item(replace(pending, status=Status.COMPLETED))
+        self.coordinator.client.accept_service_request.assert_not_awaited()
+
+    async def test_failure_is_visible_and_not_reported_as_success(self):
+        api = importlib.import_module("ct_list.api")
+        self.coordinator.client.accept_service_request.side_effect = api.ChurchToolsPermissionError()
+        with self.assertRaisesRegex(Exception, "could not confirm"):
+            await self.entity.async_update_todo_item(replace(self.entity.todo_items[0], status=Status.COMPLETED))
+        self.coordinator.async_refresh.assert_not_awaited()
+
+    async def test_stale_or_other_person_request_is_not_accepted(self):
+        self.coordinator.client.get_list.return_value[0]["personId"] = 99
+        with self.assertRaisesRegex(Exception, "no longer pending"):
+            await self.entity.async_update_todo_item(replace(self.entity.todo_items[0], status=Status.COMPLETED))
+        self.coordinator.client.accept_service_request.assert_not_awaited()
+
+    async def test_unverified_refresh_is_reported(self):
+        self.coordinator.async_refresh.side_effect = None
+        with self.assertRaisesRegex(Exception, "could not be verified"):
+            await self.entity.async_update_todo_item(replace(self.entity.todo_items[0], status=Status.COMPLETED))

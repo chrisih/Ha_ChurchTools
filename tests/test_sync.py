@@ -29,6 +29,7 @@ class FakeCalendarEvent:
     summary: str
     description: str
     uid: str
+    location: str = ""
 
 
 class FakeEntity:
@@ -53,7 +54,8 @@ class TestSync(unittest.IsolatedAsyncioTestCase):
                      "homeassistant.exceptions", "homeassistant.helpers",
                      "homeassistant.helpers.update_coordinator", "homeassistant.util",
                      "homeassistant.util.dt", "homeassistant.components",
-                     "homeassistant.components.button", "homeassistant.components.calendar"):
+                     "homeassistant.components.button", "homeassistant.components.calendar",
+                     "homeassistant.helpers.entity_registry"):
             modules[name] = types.ModuleType(name)
         modules["homeassistant.config_entries"].ConfigEntry = object
         modules["homeassistant.core"].HomeAssistant = object
@@ -89,7 +91,9 @@ class TestSync(unittest.IsolatedAsyncioTestCase):
         self.client.get_appointments = AsyncMock(return_value=[])
         self.rows = []
         self.client.get_list = AsyncMock(side_effect=lambda path, params: self.rows if "servicerequests" in path else [])
-        self.client.get = AsyncMock(return_value={})
+        self.client.get = AsyncMock(side_effect=lambda path: (
+            {} if path.endswith("/agenda") else {"id": int(path.rsplit("/", 1)[-1])}
+        ))
         self.coordinator = self.mod.ChurchToolsCoordinator(None, self.entry, self.client)
         self.entry.runtime_data = self.coordinator
 
@@ -179,7 +183,10 @@ class TestSync(unittest.IsolatedAsyncioTestCase):
                   {"id": 8, "name": "Gottesdienst", "startDate": "2026-12-20T09:00:00Z",
                    "endDate": "2026-12-20T11:00:00Z"}]
         self.client.get_list.side_effect = lambda path, params: self.rows if "servicerequests" in path else events
-        self.client.get.side_effect = lambda path: {"items": [{"title": path.split("/")[-2]}]}
+        self.client.get.side_effect = lambda path: (
+            {"items": [{"title": path.split("/")[-2]}]} if path.endswith("/agenda")
+            else {"id": int(path.rsplit("/", 1)[-1])}
+        )
         data = await self.coordinator._async_update_data()
         self.assertEqual(set(data["assignment_agendas"]), {1, 2, 3, 5, 6})
         self.assertEqual(data["assignment_agendas"][1][0]["title"], "8")
@@ -188,14 +195,16 @@ class TestSync(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(data["assignment_agendas"][6][0]["title"], "11")
         self.assertEqual(data["agenda"][0]["title"], "7")
         self.assertEqual(data["confirmed"][0]["end"], "2026-12-20T11:00:00+00:00")
-        self.assertEqual(self.client.get.await_count, 4)
+        self.assertEqual(self.client.get.await_count, 6)
         self.coordinator.data = data
-        cal = self.calendar.ChurchToolsAssignmentCalendar(self.coordinator, types.SimpleNamespace(entry_id="entry"))
+        cal = self.calendar.ChurchToolsCalendar(
+            self.coordinator, types.SimpleNamespace(entry_id="entry", options={})
+        )
         events = await cal.async_get_events(None, NOW, NOW + timedelta(days=7))
-        self.assertEqual(len(events), 5)
+        self.assertEqual(len(events), 3)
         by_id = {e.uid: e for e in events}
         self.assertIn("1. 8", by_id["churchtools-assignment-1"].description)
-        self.assertIn("1. 8", by_id["churchtools-assignment-3"].description)
+        self.assertIn("Tontechnik", by_id["churchtools-assignment-1"].summary)
         self.assertIn("Platzhalter", by_id["churchtools-assignment-6"].description)
         self.assertEqual(by_id["churchtools-assignment-1"].end.hour, 11)
         self.assertEqual(await cal.async_get_events(None, NOW, NOW + timedelta(days=1)), [])
@@ -210,12 +219,14 @@ class TestSync(unittest.IsolatedAsyncioTestCase):
             self.rows if "servicerequests" in path else
             [{"id": 8, "name": "Gottesdienst", "startDate": "2026-12-20T09:00:00Z"}])
         def agenda(path):
+            if not path.endswith("/agenda"):
+                return {"id": int(path.rsplit("/", 1)[-1])}
             if "/9/" in path:
                 raise self.api.ChurchToolsPermissionError("private-plan")
             return {"items": [{"title": "private-song"}]}
         self.client.get.side_effect = agenda
         result = await self.coordinator._async_update_data()
-        self.assertEqual(self.client.get.await_count, 2)
+        self.assertEqual(self.client.get.await_count, 3)
         self.assertEqual(len(result["confirmed"]), 2)
         self.assertIsNone(result["assignment_agendas"][2])
         self.assertEqual(self.coordinator.sections["assignment_agendas"], "partial_failure")
@@ -225,7 +236,63 @@ class TestSync(unittest.IsolatedAsyncioTestCase):
 
     async def test_no_agenda_is_not_sync_failure(self):
         self.rows.append(self._assignment(1, 8, "Gesang"))
-        self.client.get.side_effect = self.api.ChurchToolsNotFound("missing")
+        self.client.get.side_effect = lambda path: (
+            self._not_found() if path.endswith("/agenda")
+            else {"id": int(path.rsplit("/", 1)[-1])}
+        )
         data = await self.coordinator._async_update_data()
         self.assertIsNone(data["assignment_agendas"][1])
         self.assertEqual(self.coordinator.last_success, NOW)
+
+    async def test_calendar_merges_linked_occurrence_and_can_hide_assignments(self):
+        self.rows.append(self._assignment(1, 8, "Ton"))
+        raw_event = {"id": 8, "name": "Gottesdienst", "appointmentId": 99,
+                     "startDate": "2026-12-20T09:00:00Z"}
+        self.client.get_list.side_effect = lambda path, params: (
+            self.rows if "servicerequests" in path else [raw_event]
+        )
+        self.client.get.side_effect = lambda path: {"items": [{"title": "Lied"}]}
+        self.client.get_appointments.return_value = [{
+            "base": {"id": 99, "title": "Gottesdienst", "description": "Original"},
+            "calculated": {"startDate": "2026-12-20T09:00:00Z",
+                           "endDate": "2026-12-20T10:00:00Z", "iCalUid": "appointment"},
+        }]
+        self.coordinator.data = await self.coordinator._async_update_data()
+        entry = types.SimpleNamespace(entry_id="entry", options={})
+        cal = self.calendar.ChurchToolsCalendar(self.coordinator, entry)
+        events = await cal.async_get_events(None, NOW, NOW + timedelta(days=7))
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0].summary, "Ton — Gottesdienst")
+        self.assertIn("Original", events[0].description)
+        self.assertIn("Lied", events[0].description)
+        entry.options["show_assignments"] = False
+        cal = self.calendar.ChurchToolsCalendar(self.coordinator, entry)
+        events = await cal.async_get_events(None, NOW, NOW + timedelta(days=7))
+        self.assertEqual(events[0].summary, "Gottesdienst")
+        self.assertNotIn("Lied", events[0].description)
+
+    async def test_calendar_setup_removes_old_assignment_calendar(self):
+        registry = MagicMock()
+        registry.async_get_entity_id.return_value = "calendar.old_assignments"
+        added = MagicMock()
+        self.entry.entry_id = "entry"
+        with patch.object(self.calendar.er, "async_get", return_value=registry, create=True):
+            await self.calendar.async_setup_entry(None, self.entry, added)
+        registry.async_remove.assert_called_once_with("calendar.old_assignments")
+        self.assertEqual(len(added.call_args.args[0]), 1)
+
+    async def test_missing_event_details_report_partial_failure_and_keep_assignment(self):
+        self.rows.append(self._assignment(1, 8, "Ton"))
+        def response(path):
+            if path.endswith("/agenda"):
+                return {"items": []}
+            raise self.api.ChurchToolsPermissionError()
+        self.client.get.side_effect = response
+        data = await self.coordinator._async_update_data()
+        self.assertEqual(self.coordinator.sections["assignment_event_links"], "partial_failure")
+        self.assertEqual(data["event_links"], {})
+        self.assertEqual(len(data["confirmed"]), 1)
+        self.assertIsNone(self.coordinator.last_success)
+
+    def _not_found(self):
+        raise self.api.ChurchToolsNotFound("missing")

@@ -138,9 +138,43 @@ class ChurchToolsCoordinator(DataUpdateCoordinator[dict]):
         return {row["request_id"]: cache.get(row["event_id"], (None, "invalid_response"))[0]
                 for row in targets}
 
+    async def _assignment_event_links(self, confirmed, event_rows, tz):
+        """Resolve appointment IDs, including assignments beyond the event-list window."""
+        ids = {row["event_id"] for row in confirmed or [] if row["event_id"]}
+        events = {positive_id(row.get("id")): row for row in event_rows or []}
+        semaphore = asyncio.Semaphore(4)
+
+        async def fetch(event_id):
+            async with semaphore:
+                try:
+                    return event_id, await self.client.get(f"/events/{event_id}")
+                except ChurchToolsAuthenticationError:
+                    raise ConfigEntryAuthFailed("ChurchTools authentication failed") from None
+                except ChurchToolsError as err:
+                    _LOGGER.debug("ChurchTools assignment event: %s", error_code(err))
+                    return event_id, None
+
+        fetched = await asyncio.gather(*(fetch(id_) for id_ in sorted(ids - events.keys())))
+        events.update(fetched)
+        links = {}
+        failed = False
+        for id_ in ids:
+            row = events.get(id_)
+            if not isinstance(row, dict) or positive_id(row.get("id")) != id_:
+                failed = True
+                continue
+            appointment_id = positive_id(row.get("appointmentId"))
+            start = timestamp(row.get("startDate"), tz)
+            if appointment_id and start and row.get("isCanceled") is not True:
+                links[id_] = {"appointment_id": appointment_id, "start": start}
+        self._status("assignment_event_links", "partial_failure" if failed
+                     else ("ok" if ids else "not_applicable"))
+        return links
+
     async def _async_update_data(self) -> dict:
         now = self.last_attempt = dt_util.utcnow()
-        self.sections = dict.fromkeys(("identity", "calendar", "events", "services", "agenda", "assignment_agendas"), "not_attempted")
+        self.sections = dict.fromkeys(("identity", "calendar", "events", "services", "agenda",
+                                       "assignment_agendas", "assignment_event_links"), "not_attempted")
         self.service_counts = {}
         today = dt_util.as_local(now).date()
         tz = dt_util.DEFAULT_TIME_ZONE
@@ -200,6 +234,7 @@ class ChurchToolsCoordinator(DataUpdateCoordinator[dict]):
             if "end" not in row and end and end > timestamp(row["start"], tz):
                 row["end"] = end.isoformat()
         assignment_agendas = await self._assignment_agendas(confirmed, tz, service, agenda)
+        event_links = await self._assignment_event_links(confirmed, event_rows, tz)
         calendar_data = appointments(calendar_rows, tz) if calendar_rows is not None else None
         if all(status in ("ok", "not_applicable", "no_agenda") for status in self.sections.values()):
             self.last_success = dt_util.utcnow()
@@ -213,4 +248,5 @@ class ChurchToolsCoordinator(DataUpdateCoordinator[dict]):
             "confirmed": confirmed,
             "pending": pending,
             "assignment_agendas": assignment_agendas,
+            "event_links": event_links,
         }

@@ -1,4 +1,4 @@
-"""Async read-only ChurchTools REST client."""
+"""Async ChurchTools REST client."""
 
 from __future__ import annotations
 
@@ -48,21 +48,22 @@ def normalize_url(value: str) -> str:
 
 
 class ChurchToolsClient:
-    """Read REST endpoints using a ChurchTools login token."""
+    """Access REST endpoints using a ChurchTools login token."""
 
     def __init__(self, session: ClientSession, url: str, token: str) -> None:
         self._session = session
         self.url = normalize_url(url)
         self._token = token.strip()
 
-    async def _get(self, path: str, params=None) -> dict:
+    async def _request(self, method: str, path: str, params=None, json=None) -> dict:
         if not path.startswith("/") or path.startswith("//") or ".." in path or "?" in path:
             raise ValueError("Invalid API path")
         try:
-            async with self._session.get(
+            async with getattr(self._session, method.lower())(
                 f"{self.url}/api{path}",
                 headers={"Authorization": f"Login {self._token}", "Accept": "application/json"},
                 params=params,
+                **({"json": json} if json is not None else {}),
                 timeout=ClientTimeout(total=20),
                 allow_redirects=False,
             ) as response:
@@ -84,8 +85,24 @@ class ChurchToolsClient:
         except (ClientError, TimeoutError) as err:
             raise ChurchToolsConnectionError("Cannot reach ChurchTools") from err
 
+    async def _get(self, path: str, params=None) -> dict:
+        return await self._request("GET", path, params=params)
+
     async def get(self, path: str, params=None) -> Any:
         return (await self._get(path, params))["data"]
+
+    async def accept_service_request(self, event_id: int, request_id: int) -> Any:
+        """Accept a personal service request; IDs must be validated by the caller."""
+        if (type(event_id) is not int or type(request_id) is not int
+                or not positive_id(event_id) or not positive_id(request_id)):
+            raise ValueError("Invalid service request identifiers")
+        result = (await self._request(
+            "POST", f"/events/{event_id}/servicerequests/{request_id}/accept", json={}
+        ))["data"]
+        if (not isinstance(result, dict) or positive_id(result.get("id")) is None
+                or result.get("isAccepted", result.get("agreed")) is not True):
+            raise ChurchToolsResponseError("Unexpected service acceptance response")
+        return result
 
     async def get_list(self, path: str, params=None) -> list[dict]:
         """Read lists and follow metadata pagination, never external URLs."""

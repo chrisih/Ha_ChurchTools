@@ -112,6 +112,40 @@ class TestCalendar(unittest.TestCase):
         self.assertIsNone(models.appointment({}, TZ))
         self.assertIsNone(models.timestamp("invalid", TZ))
 
+    def test_merge_uses_appointment_id_and_occurrence_not_title(self):
+        def occurrence(day, appointment_id=8):
+            return models.appointment({
+                "base": {"id": appointment_id, "title": "Gottesdienst", "description": "Original"},
+                "calculated": {"startDate": f"2026-12-{day}T09:00:00Z",
+                               "endDate": f"2026-12-{day}T10:00:00Z", "iCalUid": day},
+            }, TZ)
+        rows = [occurrence("20"), occurrence("27"), occurrence("20", 9)]
+        confirmed, _ = models.service_requests(
+            [request(1, serviceName="Video"), request(2, serviceName="Ton")], 12, NOW, TZ
+        )
+        links = {123: {"appointment_id": 8, "start": confirmed[0]["start"]}}
+        links[123]["start"] = datetime.fromisoformat(links[123]["start"])
+        agenda = {1: [{"position": 1, "title": "Begrüßung", "type": "text", "start": None}]}
+        result = models.consolidated_calendar_events(rows, confirmed, links, agenda, TZ)
+        self.assertEqual(len(result), 3)
+        merged = next(item for item in result if item["uid"] == "20" and "Video" in item["summary"])
+        self.assertEqual(merged["summary"], "Video, Ton — Gottesdienst")
+        self.assertIn("Original", merged["description"])
+        self.assertIn("Begrüßung", merged["description"])
+        self.assertNotIn("_appointment_id", merged)
+        self.assertEqual(sum("Video" in item["summary"] for item in result), 1)
+
+    def test_ambiguous_or_missing_link_preserves_both(self):
+        row = models.appointment({
+            "base": {"id": 8, "title": "Gottesdienst"},
+            "calculated": {"startDate": "2026-12-20T09:00:00Z",
+                           "endDate": "2026-12-20T10:00:00Z", "iCalUid": "1"},
+        }, TZ)
+        confirmed, _ = models.service_requests([request(1)], 12, NOW, TZ)
+        link = {123: {"appointment_id": 8, "start": row["start"]}}
+        self.assertEqual(len(models.consolidated_calendar_events([row], confirmed, {}, {}, TZ)), 2)
+        self.assertEqual(len(models.consolidated_calendar_events([row, row], confirmed, link, {}, TZ)), 3)
+
 
 if __name__ == "__main__":
     unittest.main()

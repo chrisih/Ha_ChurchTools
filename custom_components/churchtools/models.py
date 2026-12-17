@@ -183,6 +183,7 @@ def appointment(row: dict, local_tz: tzinfo) -> dict | None:
         "start": start, "end": end, "summary": title,
         "description": text_value(base.get("description"), base.get("information")),
         "location": text_value(base.get("location"), address.get("name")),
+        "_appointment_id": positive_id(base.get("id")),
         "uid": text_value(calculated.get("iCalUid")) or (
             f"{calendar.get('id', '')}-{base.get('id', '')}-{start.isoformat()}"
         ),
@@ -240,3 +241,49 @@ def assignment_calendar_events(rows: list[dict], agendas: dict, local_tz: tzinfo
             "uid": f'churchtools-assignment-{row["request_id"]}',
         })
     return sorted(result, key=lambda event: (event["start"], event["uid"]))
+
+
+def consolidated_calendar_events(calendar_rows: list[dict], assignments: list[dict],
+                                 links: dict, agendas: dict, local_tz: tzinfo) -> list[dict]:
+    """Merge only an unambiguous event/appointment occurrence linked by ChurchTools."""
+    groups = {}
+    for row in assignments:
+        key = ("event", row["event_id"]) if row["event_id"] else ("request", row["request_id"])
+        groups.setdefault(key, []).append(row)
+
+    occurrences = {}
+    for index, row in enumerate(calendar_rows):
+        if row.get("_appointment_id") and isinstance(row["start"], datetime):
+            occurrences.setdefault((row["_appointment_id"], row["start"]), []).append(index)
+    candidates = {}
+    for key, rows in groups.items():
+        link = links.get(key[1]) if key[0] == "event" else None
+        if link:
+            occurrence = (link["appointment_id"], link["start"])
+            if datetime.fromisoformat(rows[0]["start"]) == link["start"]:
+                candidates.setdefault(occurrence, []).append(key)
+
+    result = [{k: v for k, v in row.items() if not k.startswith("_")} for row in calendar_rows]
+    merged = set()
+    for occurrence, keys in candidates.items():
+        matches = occurrences.get(occurrence, [])
+        if len(keys) != 1 or len(matches) != 1:
+            continue
+        key = keys[0]
+        rows = groups[key]
+        record = result[matches[0]]
+        roles = list(dict.fromkeys(row["service"] for row in rows))
+        record["summary"] = f'{", ".join(roles)} — {record["summary"]}'
+        description = assignment_description(rows[0], agendas, local_tz)
+        record["description"] = "\n\n".join(filter(None, (record["description"], description)))
+        merged.add(key)
+
+    for key, rows in groups.items():
+        if key in merged:
+            continue
+        records = assignment_calendar_events(rows[:1], agendas, local_tz)
+        record = records[0]
+        roles = list(dict.fromkeys(row["service"] for row in rows))
+        record["summary"] = " — ".join(filter(None, (", ".join(roles), rows[0]["event"])))
+        result.append(record)
+    return sorted(result, key=lambda row: (boundary(row["start"], local_tz), row["uid"]))

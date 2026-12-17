@@ -59,27 +59,17 @@
     },
     "todo": {
       "confirmed_list": {
-        "name": "ChurchTools My assignments"
-      },
-      "pending_list": {
-        "name": "ChurchTools Pending service requests"
-      },
-      "next_assignment_list": {
-        "name": "ChurchTools My next assignment"
-      }
-    },
-    "calendar": {
-      "assignments": {
-        "name": "ChurchTools My assignments (calendar)"
+        "name": "ChurchTools Assignments and requests"
       }
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Synchronization and service lists",
-        "description": "Polling interval and service list period. The next assignment is shown regardless of the period.",
+        "title": "Synchronization, calendar and tasks",
+        "description": "Set the polling interval, task period and whether confirmed assignments appear in the calendar.",
         "data": {
+          "show_assignments": "Show confirmed assignments in calendar",
           "update_interval": "Polling interval (minutes)",
           "service_list_period": "Service list period"
         }

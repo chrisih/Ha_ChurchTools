@@ -59,27 +59,17 @@
     },
     "todo": {
       "confirmed_list": {
-        "name": "ChurchTools Meine Dienste"
-      },
-      "pending_list": {
-        "name": "ChurchTools Offene Dienstanfragen"
-      },
-      "next_assignment_list": {
-        "name": "ChurchTools Mein nächster Dienst"
-      }
-    },
-    "calendar": {
-      "assignments": {
-        "name": "ChurchTools Meine Dienste (Kalender)"
+        "name": "ChurchTools Dienste und Anfragen"
       }
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Synchronisierung und Dienstlisten",
-        "description": "Abrufintervall und Zeitraum der Dienstlisten. Der nächste Dienst wird unabhängig vom Zeitraum angezeigt.",
+        "title": "Synchronisierung, Kalender und Aufgaben",
+        "description": "Abrufintervall, Aufgabenzeitraum und Anzeige bestätigter Dienste im Kalender einstellen.",
         "data": {
+          "show_assignments": "Bestätigte Dienste im Kalender anzeigen",
           "update_interval": "Abrufintervall (Minuten)",
           "service_list_period": "Zeitraum der Dienstlisten"
         }

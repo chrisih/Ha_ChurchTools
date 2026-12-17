@@ -18,6 +18,7 @@ from .const import (
     CONF_SERVICE_KEYWORD, CONF_TOKEN, CONF_URL, DEFAULT_SERVICE_KEYWORD, DOMAIN,
     CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL, MIN_UPDATE_INTERVAL, MAX_UPDATE_INTERVAL,
     CONF_SERVICE_LIST_PERIOD, DEFAULT_SERVICE_LIST_PERIOD, SERVICE_LIST_PERIODS,
+    CONF_SHOW_ASSIGNMENTS, DEFAULT_SHOW_ASSIGNMENTS,
 )
 
 TOKEN_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
@@ -99,6 +100,12 @@ class ChurchToolsOptionsFlow(config_entries.OptionsFlowWithReload):
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema({
+                vol.Required(
+                    CONF_SHOW_ASSIGNMENTS,
+                    default=self.config_entry.options.get(
+                        CONF_SHOW_ASSIGNMENTS, DEFAULT_SHOW_ASSIGNMENTS
+                    ),
+                ): bool,
                 vol.Required(
                     CONF_UPDATE_INTERVAL,
                     default=self.config_entry.options.get(

@@ -26,6 +26,7 @@ class TestAPI(unittest.IsolatedAsyncioTestCase):
             context.__aexit__ = AsyncMock(return_value=False)
             contexts.append(context)
         session.get.side_effect = contexts
+        session.post.side_effect = contexts
         return api.ChurchToolsClient(session, "https://church.example/", "test-token"), session
 
     async def test_authenticated_identity_and_no_redirects(self):
@@ -45,6 +46,24 @@ class TestAPI(unittest.IsolatedAsyncioTestCase):
         client, _ = self.make_client((403, {}))
         with self.assertRaises(api.ChurchToolsPermissionError):
             await client.get_list("/persons/12/servicerequests")
+
+    async def test_accept_sends_authenticated_post_without_redirects(self):
+        client, session = self.make_client((200, {"data": {"id": 13, "isAccepted": True}}))
+        result = await client.accept_service_request(8, 12)
+        self.assertTrue(result["isAccepted"])
+        args, kwargs = session.post.call_args
+        self.assertEqual(args[0], "https://church.example/api/events/8/servicerequests/12/accept")
+        self.assertEqual(kwargs["headers"]["Authorization"], "Login test-token")
+        self.assertEqual(kwargs["json"], {})
+        self.assertFalse(kwargs["allow_redirects"])
+
+    async def test_accept_rejects_unconfirmed_response_and_permission_failure(self):
+        client, _ = self.make_client((200, {"data": {"id": 13, "isAccepted": False}}))
+        with self.assertRaises(api.ChurchToolsResponseError):
+            await client.accept_service_request(8, 12)
+        client, _ = self.make_client((403, {}))
+        with self.assertRaises(api.ChurchToolsPermissionError):
+            await client.accept_service_request(8, 12)
 
     async def test_reject_malformed_response(self):
         client, _ = self.make_client((200, {"data": {"error": "not a list"}}))
