@@ -8,7 +8,7 @@
 
 ChurchTools-Kalender, persönliche Dienstplanung und Gottesdienst-Ablauf in Home Assistant. Die Integration liest Daten aus deiner ChurchTools-Instanz und nimmt **keine Änderungen** an Diensten oder Terminen vor.
 
-**Version 0.2.1 – Beta.** Die API-Datenmodelle wurden anhand dokumentierter REST-Antworten geprüft. Automatisierte Tests verwenden künstliche Beispieldaten. Die erste Beta wurde erfolgreich installiert; ein vollständiger Live-Test der Dienstdaten und der neuen Synchronisierungsfunktionen steht noch aus.
+**Version 0.2.2 – Beta.** Die API-Datenmodelle wurden anhand dokumentierter REST-Antworten geprüft. Automatisierte Tests verwenden künstliche Beispieldaten. Die erste Beta wurde erfolgreich installiert; ein vollständiger Live-Test der Dienstdaten und der neuen Synchronisierungsfunktionen steht noch aus.
 
 ## Installation über HACS / Marketplace
 
@@ -68,6 +68,45 @@ Unter **Einstellungen → Geräte & Dienste → ChurchTools → Dreipunkt-Menü 
 - `confirmed` und `pending`: Anzahl normalisierter Dienste und persönlicher Anfragen.
 
 Diagnosen enthalten keine Token, Serveradressen, Personen-IDs, Namen, Terminbeschreibungen oder Rohdaten. Die Daten werden nur lokal erzeugt. Bitte vor dem Teilen dennoch prüfen. Ausgehende Anfragen an andere Personen zählen bewusst nicht als eigene offene Anfragen.
+
+### Native Dienstlisten (ab 0.2.2)
+
+Zusätzlich zu den bisherigen Sensoren gibt es drei schreibgeschützte Aufgabenlisten (Domain `todo`):
+
+- **ChurchTools Offene Dienstanfragen** – unbeantwortete persönliche Anfragen.
+- **ChurchTools Meine Dienste** – bestätigte zukünftige Einteilungen.
+- **ChurchTools Mein nächster Dienst** – nur die nächste bestätigte Einteilung, unabhängig vom Listenzeitraum.
+
+Jede Zeile enthält Dienst und Veranstaltungsname, die Startzeit steht als Fälligkeitszeit zur Verfügung. Die Reihenfolge ist chronologisch. Alle Einträge sind als ausstehend markiert, da sie noch in der Zukunft liegen; bestätigt bedeutet in ChurchTools nicht bereits erledigt. Die Listen können nicht abgehakt oder verändert werden. Bei einem fehlgeschlagenen Dienstabruf werden sie nicht verfügbar statt leer angezeigt.
+
+Unter **Einstellungen → Geräte & Dienste → ChurchTools → Konfigurieren** kannst du den Betrachtungszeitraum für die beiden längeren Listen auf 7, 30, 90 Tage oder alle zukünftigen Dienste (Standard) einstellen. Der Zeitraum beschränkt nur diese Listen, nicht den API-Abruf und nicht die bisherigen Sensoren. Die nächsten Dienste bleiben damit für Automatisierungen weiterhin verfügbar.
+
+Füge die drei Entitäten unter **Aufgaben** in der Seitenleiste oder als native Aufgabenlistenkarten zum Dashboard hinzu (keine zusätzliche Integration notwendig). Beispiel für ein vertikales Dashboard:
+
+```yaml
+type: vertical-stack
+cards:
+  - type: todo-list
+    entity: todo.churchtools_mein_nachster_dienst
+    title: Mein nächster Dienst
+    hide_create: true
+    hide_completed: true
+    hide_section_headers: true
+  - type: todo-list
+    entity: todo.churchtools_meine_dienste
+    title: Meine Dienste
+    hide_create: true
+    hide_completed: true
+    hide_section_headers: true
+  - type: todo-list
+    entity: todo.churchtools_offene_dienstanfragen
+    title: Offene Dienstanfragen
+    hide_create: true
+    hide_completed: true
+    hide_section_headers: true
+```
+
+Die Entity-IDs sind Beispiele; wähle die tatsächlich erzeugten `todo.*`-Entitäten. Die bisherigen `sensor.*`-Entitäten und IDs werden nicht ersetzt. Ihr Standard-Detaildialog zeigt weiterhin den Zustandsverlauf.
 
 ### Beispiel-Dashboard
 

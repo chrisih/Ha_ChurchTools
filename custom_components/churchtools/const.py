@@ -11,3 +11,8 @@ DEFAULT_UPDATE_INTERVAL = 15
 MIN_UPDATE_INTERVAL = 5
 MAX_UPDATE_INTERVAL = 60
 UPDATE_INTERVAL = timedelta(minutes=DEFAULT_UPDATE_INTERVAL)
+
+# Display-only period for the native service lists; API and sensors are unchanged.
+CONF_SERVICE_LIST_PERIOD = "service_list_period"
+DEFAULT_SERVICE_LIST_PERIOD = "all"
+SERVICE_LIST_PERIODS = ("days_7", "days_30", "days_90", "all")
