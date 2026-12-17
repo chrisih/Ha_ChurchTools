@@ -1,5 +1,9 @@
 # ChurchTools für Home Assistant
 
+![ChurchTools-Symbol](custom_components/churchtools/brand/icon.png)
+
+**Inoffizielle Community-Integration – kein offizielles Produkt von ChurchTools.**
+
 [![Validate integration](https://github.com/chrisih/Ha_ChurchTools/actions/workflows/validate.yml/badge.svg)](https://github.com/chrisih/Ha_ChurchTools/actions/workflows/validate.yml)
 
 ChurchTools-Kalender, persönliche Dienstplanung und Gottesdienst-Ablauf in Home Assistant. Die Integration liest Daten aus deiner ChurchTools-Instanz und nimmt **keine Änderungen** an Diensten oder Terminen vor.
@@ -104,3 +108,9 @@ Referenzen:
 - [ChurchTools API-Dokumentation](https://churchtools.academy/de/help/system-einstellungen/api/api-dokumentation/)
 - [ChurchTools-API-Referenz und öffentlich dokumentierte Antwortstrukturen](https://github.com/churchtools-api/churchtools-api)
 - [HACS: benutzerdefinierte Repositories](https://www.hacs.dev/docs/faq/custom_repositories/)
+
+## Markenhinweis
+
+Das ChurchTools-Symbol stammt aus dem [Logo der offiziellen Website](https://church.tools/wp-content/uploads/2022/04/churchtools_logo.png) und kennzeichnet ausschließlich die integrierte Plattform. Die Rechte verbleiben bei ChurchTools Innovations GmbH; das Symbol ist nicht Bestandteil einer etwaigen Open-Source-Lizenz dieses Projekts. Beachte die [Nutzungshinweise von ChurchTools](https://church.tools/de/presse/). Diese Integration ist nicht mit ChurchTools verbunden oder von ChurchTools offiziell unterstützt.
+
+Die geplanten [GitHub-Repository-Metadaten](docs/repository-metadata.md) sind separat dokumentiert.
