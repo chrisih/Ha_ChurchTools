@@ -44,6 +44,28 @@
       },
       "next_assignment": {
         "name": "ChurchTools Mein nächster Dienst"
+      },
+      "last_success": {
+        "name": "ChurchTools Letzte erfolgreiche Synchronisierung"
+      },
+      "last_services_success": {
+        "name": "ChurchTools Letzte Dienst-Synchronisierung"
+      }
+    },
+    "button": {
+      "refresh": {
+        "name": "ChurchTools synchronisieren"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Synchronisierung",
+        "description": "Abrufintervall zwischen 5 und 60 Minuten.",
+        "data": {
+          "update_interval": "Abrufintervall (Minuten)"
+        }
       }
     }
   }
