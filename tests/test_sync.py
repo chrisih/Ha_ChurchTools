@@ -170,7 +170,7 @@ class TestSync(unittest.IsolatedAsyncioTestCase):
                 "event": {"id": event_id, "name": title,
                           "startDate": "2026-12-20T09:00:00Z"}}
 
-    async def test_video_uses_own_event_not_global_and_deduplicates(self):
+    async def test_agendas_cover_all_confirmed_assignments_and_deduplicate_events(self):
         self.rows.extend([self._assignment(1, 8), self._assignment(2, 8, "Video-Technik"),
                           self._assignment(3, 8, "Tontechnik"), self._assignment(4, 9, accepted=False),
                           self._assignment(5, 10, title="Probe"), self._assignment(6, 11)])
@@ -181,19 +181,21 @@ class TestSync(unittest.IsolatedAsyncioTestCase):
         self.client.get_list.side_effect = lambda path, params: self.rows if "servicerequests" in path else events
         self.client.get.side_effect = lambda path: {"items": [{"title": path.split("/")[-2]}]}
         data = await self.coordinator._async_update_data()
-        self.assertEqual(set(data["assignment_agendas"]), {1, 2, 6})
+        self.assertEqual(set(data["assignment_agendas"]), {1, 2, 3, 5, 6})
         self.assertEqual(data["assignment_agendas"][1][0]["title"], "8")
+        self.assertEqual(data["assignment_agendas"][3][0]["title"], "8")
+        self.assertEqual(data["assignment_agendas"][5][0]["title"], "10")
         self.assertEqual(data["assignment_agendas"][6][0]["title"], "11")
         self.assertEqual(data["agenda"][0]["title"], "7")
         self.assertEqual(data["confirmed"][0]["end"], "2026-12-20T11:00:00+00:00")
-        self.assertEqual(self.client.get.await_count, 3)
+        self.assertEqual(self.client.get.await_count, 4)
         self.coordinator.data = data
         cal = self.calendar.ChurchToolsAssignmentCalendar(self.coordinator, types.SimpleNamespace(entry_id="entry"))
         events = await cal.async_get_events(None, NOW, NOW + timedelta(days=7))
         self.assertEqual(len(events), 5)
         by_id = {e.uid: e for e in events}
         self.assertIn("1. 8", by_id["churchtools-assignment-1"].description)
-        self.assertNotIn("Ablauf", by_id["churchtools-assignment-3"].description)
+        self.assertIn("1. 8", by_id["churchtools-assignment-3"].description)
         self.assertIn("Platzhalter", by_id["churchtools-assignment-6"].description)
         self.assertEqual(by_id["churchtools-assignment-1"].end.hour, 11)
         self.assertEqual(await cal.async_get_events(None, NOW, NOW + timedelta(days=1)), [])
@@ -222,7 +224,7 @@ class TestSync(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("private-", json.dumps(self.coordinator.diagnostic_snapshot()))
 
     async def test_no_agenda_is_not_sync_failure(self):
-        self.rows.append(self._assignment(1, 8))
+        self.rows.append(self._assignment(1, 8, "Gesang"))
         self.client.get.side_effect = self.api.ChurchToolsNotFound("missing")
         data = await self.coordinator._async_update_data()
         self.assertIsNone(data["assignment_agendas"][1])

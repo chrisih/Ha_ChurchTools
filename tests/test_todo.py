@@ -116,7 +116,7 @@ class TestLists(unittest.TestCase):
         self.assertFalse(entity.available)
 
 
-    def test_video_plan_in_confirmed_item_description_only(self):
+    def test_agenda_in_confirmed_item_description_only(self):
         self.coordinator.data["confirmed"] = [dict(row(3, 10), status="accepted")]
         self.coordinator.data["pending"] = [dict(row(3, 10), status="pending")]
         self.coordinator.data["assignment_agendas"] = {3: [{

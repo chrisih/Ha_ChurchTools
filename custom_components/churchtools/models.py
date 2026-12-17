@@ -203,12 +203,6 @@ def appointments(rows: list[dict], local_tz: tzinfo) -> list[dict]:
     return sorted(result.values(), key=lambda item: boundary(item["start"], local_tz))
 
 
-def video_assignment(row: dict, keyword: str) -> bool:
-    """Match video-related personal roles and the configured worship event name."""
-    role = "".join(c for c in row["service"].casefold() if c.isalnum())
-    return "video" in role and keyword.casefold() in row["event"].casefold()
-
-
 def assignment_description(row: dict, agendas: dict, local_tz: tzinfo) -> str:
     """Describe only the normalized agenda of this assignment's own event."""
     if row.get("status") != "accepted" or row.get("request_id") not in agendas:

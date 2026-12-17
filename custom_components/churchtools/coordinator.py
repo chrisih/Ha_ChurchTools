@@ -21,7 +21,7 @@ from .const import (
     CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL, MIN_UPDATE_INTERVAL, MAX_UPDATE_INTERVAL,
 )
 from .models import (agenda_items, appointments, next_event, service_requests,
-                     positive_id, timestamp, video_assignment)
+                     positive_id, timestamp)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -104,12 +104,12 @@ class ChurchToolsCoordinator(DataUpdateCoordinator[dict]):
         except ValueError:
             return None, "invalid_response"
 
-    async def _assignment_agendas(self, confirmed, keyword, tz, service, agenda):
+    async def _assignment_agendas(self, confirmed, tz, service, agenda):
         """Fetch each matching event once; one failure does not hide assignments."""
         if confirmed is None:
             self._status("assignment_agendas", "not_attempted")
             return {}
-        targets = [row for row in confirmed if video_assignment(row, keyword)]
+        targets = [row for row in confirmed if row["event_id"] is not None]
         if not targets:
             self._status("assignment_agendas", "not_applicable")
             return {}
@@ -199,7 +199,7 @@ class ChurchToolsCoordinator(DataUpdateCoordinator[dict]):
             end = ends.get(row["event_id"]) if row["event_id"] is not None else None
             if "end" not in row and end and end > timestamp(row["start"], tz):
                 row["end"] = end.isoformat()
-        assignment_agendas = await self._assignment_agendas(confirmed, keyword, tz, service, agenda)
+        assignment_agendas = await self._assignment_agendas(confirmed, tz, service, agenda)
         calendar_data = appointments(calendar_rows, tz) if calendar_rows is not None else None
         if all(status in ("ok", "not_applicable", "no_agenda") for status in self.sections.values()):
             self.last_success = dt_util.utcnow()
